@@ -123,7 +123,8 @@ export function AppShell() {
         { label: 'Mark Attendance', to: '/faculty/attendance', icon: ClipboardCheck },
         { label: 'Timetable', to: '/faculty/timetable', icon: Calendar },
         { label: 'Course Notices', to: '/faculty/notices', icon: Megaphone },
-        { label: 'Profile & Security', to: '/account/security', icon: Lock },
+        { label: 'My Profile', to: '/faculty/profile', icon: Users },
+        { label: 'Account Security', to: '/account/security', icon: Lock },
       ],
     });
   } else {
@@ -373,6 +374,15 @@ export function AppShell() {
                       className="block px-3 py-1.5 text-xs text-ink hover:bg-subtle"
                     >
                       My Student Profile
+                    </Link>
+                  )}
+                  {hasRole(ROLES.FACULTY) && (
+                    <Link
+                      to="/faculty/profile"
+                      onClick={() => setProfileOpen(false)}
+                      className="block px-3 py-1.5 text-xs text-ink hover:bg-subtle"
+                    >
+                      My Faculty Profile
                     </Link>
                   )}
                   <Link

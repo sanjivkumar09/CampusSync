@@ -157,6 +157,76 @@ facultyRouter.get(
   }),
 );
 
+// Faculty own profile (read + permitted personal contact update)
+facultyRouter.get(
+  '/me/profile',
+  asyncHandler(async (req, res) => {
+    const auth = req.auth!;
+    if (!auth.facultyId) throw Errors.forbidden('Faculty profile not found.');
+
+    const faculty = await prisma.faculty.findUniqueOrThrow({
+      where: { id: auth.facultyId },
+      include: {
+        user: { select: { id: true, email: true, fullName: true, phone: true, status: true } },
+        department: true,
+        assignments: {
+          where: { status: 'ACTIVE' },
+          include: {
+            subject: { select: { code: true, title: true } },
+            section: { select: { name: true } },
+          },
+        },
+      },
+    });
+
+    res.json({ faculty });
+  }),
+);
+
+facultyRouter.patch(
+  '/me/profile',
+  asyncHandler(async (req, res) => {
+    const auth = req.auth!;
+    if (!auth.facultyId) throw Errors.forbidden('Faculty profile not found.');
+
+    const body = parseBody(
+      z.object({
+        phone: z.string().trim().min(6).max(30).optional(),
+        specialization: z.string().trim().max(150).optional(),
+        officeRoom: z.string().trim().max(50).optional(),
+      }),
+      req.body,
+    );
+
+    const updated = await prisma.$transaction(async (tx) => {
+      if (body.phone !== undefined) {
+        await tx.user.update({ where: { id: auth.userId }, data: { phone: body.phone } });
+      }
+      const fac = await tx.faculty.update({
+        where: { id: auth.facultyId! },
+        data: {
+          ...(body.specialization !== undefined ? { specialization: body.specialization } : {}),
+          ...(body.officeRoom !== undefined ? { officeRoom: body.officeRoom } : {}),
+        },
+      });
+      await recordAudit(
+        {
+          actorId: auth.userId,
+          actorRole: auth.roles.join(','),
+          action: 'FACULTY_PERSONAL_PROFILE_UPDATED',
+          entityType: 'Faculty',
+          entityId: auth.facultyId,
+          ipAddress: req.ip ?? null,
+        },
+        tx,
+      );
+      return fac;
+    });
+
+    res.json({ faculty: updated });
+  }),
+);
+
 // Admin Faculty Directory
 facultyRouter.get(
   '/',

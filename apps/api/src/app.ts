@@ -5,8 +5,9 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
-import { env } from './config/env.js';
+import { env, resolveTrustProxy } from './config/env.js';
 import { verifyDatabaseConnection } from './config/prisma.js';
+import { authenticate, requirePasswordChanged } from './middleware/auth.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { academicRouter } from './modules/academic/academic.router.js';
 import { attendanceRouter } from './modules/attendance/attendance.router.js';
@@ -24,6 +25,8 @@ export function createApp() {
   const app = express();
 
   app.disable('x-powered-by');
+  app.set('trust proxy', resolveTrustProxy());
+
   app.use(
     helmet({
       contentSecurityPolicy: {
@@ -41,7 +44,7 @@ export function createApp() {
 
   app.use(
     cors({
-      origin: env.CORS_ORIGIN.split(',').map((o) => o.trim()),
+      origin: env.CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean),
       credentials: true,
     }),
   );
@@ -67,15 +70,18 @@ export function createApp() {
   });
 
   app.use('/api/v1/auth', authRouter);
-  app.use('/api/v1/users', usersRouter);
-  app.use('/api/v1/academic', academicRouter);
-  app.use('/api/v1/students', studentsRouter);
-  app.use('/api/v1/faculty', facultyRouter);
-  app.use('/api/v1/attendance', attendanceRouter);
-  app.use('/api/v1/examinations', examinationsRouter);
-  app.use('/api/v1/results', resultsRouter);
-  app.use('/api/v1/notices', noticesRouter);
-  app.use('/api/v1/audit-logs', auditRouter);
+
+  // All institutional endpoints enforce active password compliance
+  const enforcePwd = [authenticate, requirePasswordChanged];
+  app.use('/api/v1/users', ...enforcePwd, usersRouter);
+  app.use('/api/v1/academic', ...enforcePwd, academicRouter);
+  app.use('/api/v1/students', ...enforcePwd, studentsRouter);
+  app.use('/api/v1/faculty', ...enforcePwd, facultyRouter);
+  app.use('/api/v1/attendance', ...enforcePwd, attendanceRouter);
+  app.use('/api/v1/examinations', ...enforcePwd, examinationsRouter);
+  app.use('/api/v1/results', ...enforcePwd, resultsRouter);
+  app.use('/api/v1/notices', ...enforcePwd, noticesRouter);
+  app.use('/api/v1/audit-logs', ...enforcePwd, auditRouter);
 
   if (env.SERVE_STATIC_WEB) {
     const __dirname = path.dirname(fileURLToPath(import.meta.url));

@@ -348,15 +348,12 @@ examinationsRouter.patch(
       throw Errors.badRequest('Provide a clear rejection reason when rejecting an application.');
     }
 
-    const existing = await prisma.examApplication.findUnique({ where: { id } });
-    if (!existing) throw Errors.notFound('Application not found.');
-    if (existing.status !== ExamApplicationStatus.SUBMITTED) {
-      throw Errors.conflict(`Application has already been ${existing.status.toLowerCase()}.`);
-    }
-
     const updated = await prisma.$transaction(async (tx) => {
-      const app = await tx.examApplication.update({
-        where: { id },
+      const existing = await tx.examApplication.findUnique({ where: { id } });
+      if (!existing) throw Errors.notFound('Application not found.');
+
+      const result = await tx.examApplication.updateMany({
+        where: { id, status: ExamApplicationStatus.SUBMITTED },
         data: {
           status: body.status,
           rejectionReason: body.status === 'REJECTED' ? body.rejectionReason!.trim() : null,
@@ -364,6 +361,11 @@ examinationsRouter.patch(
           reviewedAt: new Date(),
         },
       });
+      if (result.count !== 1) {
+        throw Errors.conflict(`Application has already been ${existing.status.toLowerCase()}.`);
+      }
+
+      const app = await tx.examApplication.findUniqueOrThrow({ where: { id } });
       await recordAudit(
         {
           actorId: req.auth!.userId,
@@ -448,27 +450,31 @@ examinationsRouter.post(
       throw Errors.badRequest('Exam end time must be after start time.');
     }
 
-    const subject = await prisma.subject.findUnique({ where: { id: body.subjectId } });
+    const [examSession, subject] = await Promise.all([
+      prisma.examSession.findUnique({ where: { id: body.examSessionId } }),
+      prisma.subject.findUnique({ where: { id: body.subjectId } }),
+    ]);
+    if (!examSession) throw Errors.notFound('Examination session not found.');
     if (!subject) throw Errors.notFound('Subject not found.');
 
-    const sameDateSchedules = await prisma.examSchedule.findMany({
-      where: { examDate: new Date(body.examDate) },
-      include: { subject: { select: { programId: true, semesterId: true, code: true } } },
-    });
-
-    for (const s of sameDateSchedules) {
-      if (!timesOverlap(body.startTime, body.endTime, s.startTime, s.endTime)) continue;
-      if (s.room.toLowerCase() === body.room.toLowerCase()) {
-        throw Errors.conflict(`Room ${body.room} is already booked on ${body.examDate} (${s.startTime}–${s.endTime}).`);
-      }
-      if (s.subject.programId === subject.programId && s.subject.semesterId === subject.semesterId) {
-        throw Errors.conflict(
-          `Cohort conflict: ${s.subject.code} is already scheduled for the same program/semester during ${s.startTime}–${s.endTime}.`,
-        );
-      }
-    }
-
     const created = await prisma.$transaction(async (tx) => {
+      const sameDateSchedules = await tx.examSchedule.findMany({
+        where: { examDate: new Date(body.examDate) },
+        include: { subject: { select: { programId: true, semesterId: true, code: true } } },
+      });
+
+      for (const s of sameDateSchedules) {
+        if (!timesOverlap(body.startTime, body.endTime, s.startTime, s.endTime)) continue;
+        if (s.room.toLowerCase() === body.room.toLowerCase()) {
+          throw Errors.conflict(`Room ${body.room} is already booked on ${body.examDate} (${s.startTime}–${s.endTime}).`);
+        }
+        if (s.subject.programId === subject.programId && s.subject.semesterId === subject.semesterId) {
+          throw Errors.conflict(
+            `Cohort conflict: ${s.subject.code} is already scheduled for the same program/semester during ${s.startTime}–${s.endTime}.`,
+          );
+        }
+      }
+
       const sch = await tx.examSchedule.create({
         data: {
           examSessionId: body.examSessionId,
@@ -712,12 +718,16 @@ examinationsRouter.get(
 
       doc.font('Helvetica').fontSize(9);
       for (const s of schedules) {
+        if (y > 730) {
+          doc.addPage();
+          y = 50;
+        }
         doc.text(s.subject.code, 42, y, { width: 65 });
         doc.text(s.subject.title, 110, y, { width: 200 });
         doc.text(s.examDate.toISOString().slice(0, 10), 320, y, { width: 70 });
         doc.text(`${s.startTime}-${s.endTime}`, 395, y, { width: 75 });
         doc.text(s.room, 475, y, { width: 78 });
-        y += 20;
+        y += 22;
       }
 
       doc.moveDown(2);

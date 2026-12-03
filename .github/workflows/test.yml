@@ -2,7 +2,7 @@ name: CampusSync CI
 
 on:
   push:
-    branches: [main, feat/enterprise-platform]
+    branches: [main, feat/enterprise-platform, release/campussync-v2-hardening]
   pull_request:
 
 jobs:
@@ -28,6 +28,9 @@ jobs:
       TEST_DATABASE_URL: mysql://root:ci_root_password@127.0.0.1:3306/campussync_test
       SHADOW_DATABASE_URL: mysql://root:ci_root_password@127.0.0.1:3306/campussync_shadow
       SESSION_SECRET: ci-session-secret-minimum-32-characters-long
+      CORS_ORIGIN: http://127.0.0.1:4000
+      SERVE_STATIC_WEB: "true"
+      ALLOW_DEMO_DEPLOYMENT: "true"
       DEMO_MODE: "true"
       DEMO_SEED_PASSWORD: CampusDemo123!
 
@@ -42,29 +45,47 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Initialize test and shadow MySQL schemas
+      - name: Initialize MySQL schemas and wait for readiness
         run: |
+          for i in $(seq 1 30); do
+            mysqladmin ping -h 127.0.0.1 -u root -pci_root_password --silent && break
+            sleep 1
+          done
           mysql -h 127.0.0.1 -u root -pci_root_password -e "
             CREATE DATABASE IF NOT EXISTS campussync_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
             CREATE DATABASE IF NOT EXISTS campussync_shadow CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
           "
 
-      - name: Generate Prisma Client
-        run: npm run db:generate
+      - name: Validate Prisma schema & generate client
+        run: |
+          npm run db:validate
+          npm run db:generate
 
-      - name: Lint
-        run: npm run lint
+      - name: Build shared workspace
+        run: npm run build --workspace=@campussync/shared
 
-      - name: Typecheck
-        run: npm run typecheck
+      - name: Lint and typecheck
+        run: |
+          npm run lint
+          npm run typecheck
 
       - name: Run unit tests
         run: npm test
 
-      - name: Apply schema to test database and run integration tests
+      - name: Apply strict Prisma migrations to development and test databases
         run: |
-          DATABASE_URL="$TEST_DATABASE_URL" npm run db:migrate:deploy || npx --workspace=@campussync/api prisma db push
-          npm run test:integration
+          npm run db:migrate:deploy
+          DATABASE_URL="$TEST_DATABASE_URL" npm run db:migrate:deploy
 
-      - name: Validate production build
-        run: npm run build
+      - name: Run MySQL integration tests
+        run: npm run test:integration
+
+      - name: Seed demonstration dataset and validate production build
+        run: |
+          npm run db:seed
+          npm run build
+
+      - name: Install Playwright Chromium and run browser E2E suite
+        run: |
+          npx playwright install chromium
+          node scripts/ci-e2e.mjs

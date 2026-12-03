@@ -15,9 +15,10 @@ export const authRouter = Router();
 const loginLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: env.NODE_ENV === 'test' ? 100 : 15,
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
-  handler: (_req, _res, next) => next(Errors.tooMany('Too many sign-in attempts. Please wait one minute.')),
+  handler: (_req, _res, next) => next(Errors.tooMany('Too many failed sign-in attempts. Please wait one minute.')),
 });
 
 function setSessionCookie(res: import('express').Response, rawToken: string, maxAgeMs: number) {
@@ -83,10 +84,16 @@ authRouter.post(
     const tokenHash = sha256Hex(rawToken);
     const csrfToken = generateOpaqueToken(24);
     const ttlMs = env.SESSION_TTL_HOURS * 60 * 60 * 1000;
-    const expiresAt = new Date(Date.now() + ttlMs);
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + ttlMs);
     const sessionId = generateOpaqueToken(16);
 
     await prisma.$transaction(async (tx) => {
+      // Prune expired sessions for this user on login
+      await tx.session.deleteMany({
+        where: { userId: user.id, expiresAt: { lte: now } },
+      });
+
       await tx.session.create({
         data: {
           id: sessionId,
@@ -100,7 +107,7 @@ authRouter.post(
       });
       await tx.user.update({
         where: { id: user.id },
-        data: { lastLoginAt: new Date() },
+        data: { lastLoginAt: now },
       });
       await recordAudit(
         {
@@ -250,29 +257,38 @@ authRouter.post(
   asyncHandler(async (req, res) => {
     const body = parseBody(completeResetSchema, req.body);
     const tokenHash = sha256Hex(body.token);
-
-    const record = await prisma.passwordResetToken.findUnique({
-      where: { tokenHash },
-      include: { user: true },
-    });
-
-    if (!record || record.usedAt || record.expiresAt.getTime() <= Date.now()) {
-      throw Errors.badRequest('Recovery token is invalid or expired.');
-    }
+    const now = new Date();
 
     await prisma.$transaction(async (tx) => {
+      // Atomic conditional consumption inside transaction prevents concurrent token reuse
+      const consumed = await tx.passwordResetToken.updateMany({
+        where: {
+          tokenHash,
+          usedAt: null,
+          expiresAt: { gt: now },
+        },
+        data: { usedAt: now },
+      });
+
+      if (consumed.count !== 1) {
+        throw Errors.badRequest('Recovery token is invalid, expired, or has already been used.');
+      }
+
+      const record = await tx.passwordResetToken.findUniqueOrThrow({
+        where: { tokenHash },
+        select: { userId: true },
+      });
+
       await tx.user.update({
         where: { id: record.userId },
         data: { passwordHash: hashPassword(body.newPassword), mustChangePassword: false },
       });
-      await tx.passwordResetToken.update({
-        where: { id: record.id },
-        data: { usedAt: new Date() },
-      });
+
       await tx.session.updateMany({
         where: { userId: record.userId, revokedAt: null },
-        data: { revokedAt: new Date() },
+        data: { revokedAt: now },
       });
+
       await recordAudit(
         {
           actorId: record.userId,

@@ -127,6 +127,17 @@ describe('CampusSync MySQL ERP Integration & Security Suite', () => {
       });
     expect(badBatch.status).toBe(400);
 
+    // Verify failed batch did not create a partial ClassSession
+    const partialSession = await prisma.classSession.findFirst({
+      where: {
+        subjectId: assignedClass.subject.id,
+        sectionId: assignedClass.section.id,
+        sessionDate: new Date('2026-12-03'),
+        startTime: '14:00',
+      },
+    });
+    expect(partialSession).toBeNull();
+
     // Valid batch attendance transaction
     const goodBatch = await request(app)
       .post('/api/v1/attendance/batch')
@@ -248,5 +259,119 @@ describe('CampusSync MySQL ERP Integration & Security Suite', () => {
 
     const afterLogout = await request(app).get('/api/v1/auth/me').set('Cookie', tempAuth.cookie);
     expect(afterLogout.status).toBe(401);
+  });
+
+  it('enforces atomic password reset under concurrency and revokes prior sessions', async () => {
+    const targetAuth = await signIn('student5@demo.test');
+    const tokenRes = await request(app)
+      .post(`/api/v1/users/${targetAuth.userId}/reset-token`)
+      .set('Cookie', admin.cookie)
+      .set('X-CSRF-Token', admin.csrfToken)
+      .send({});
+    expect(tokenRes.status).toBe(201);
+    const recoveryToken = tokenRes.body.recoveryToken as string;
+
+    // Two concurrent reset requests with the same token: strictly one succeeds
+    const [r1, r2] = await Promise.all([
+      request(app).post('/api/v1/auth/reset-password').send({ token: recoveryToken, newPassword: 'NewSecurePass123!' }),
+      request(app).post('/api/v1/auth/reset-password').send({ token: recoveryToken, newPassword: 'OtherSecurePass123!' }),
+    ]);
+    const statuses = [r1.status, r2.status].sort();
+    expect(statuses).toEqual([200, 400]);
+
+    // Prior session must be revoked
+    const oldSessionCheck = await request(app).get('/api/v1/auth/me').set('Cookie', targetAuth.cookie);
+    expect(oldSessionCheck.status).toBe(401);
+  });
+
+  it('enforces mustChangePassword server-side and unlocks after password change', async () => {
+    const createdUser = await request(app)
+      .post('/api/v1/users')
+      .set('Cookie', admin.cookie)
+      .set('X-CSRF-Token', admin.csrfToken)
+      .send({
+        fullName: 'Temp Staff',
+        email: 'temp.staff@demo.test',
+        password: 'TempPassword123!',
+        roleCodes: ['EXAM_CELL'],
+      });
+    expect(createdUser.status).toBe(201);
+
+    const tempLogin = await signIn('temp.staff@demo.test', 'TempPassword123!');
+    const blockedReq = await request(app).get('/api/v1/notices').set('Cookie', tempLogin.cookie);
+    expect(blockedReq.status).toBe(403);
+    expect(blockedReq.body.error.code).toBe('PASSWORD_CHANGE_REQUIRED');
+
+    const changeRes = await request(app)
+      .post('/api/v1/auth/change-password')
+      .set('Cookie', tempLogin.cookie)
+      .set('X-CSRF-Token', tempLogin.csrfToken)
+      .send({ currentPassword: 'TempPassword123!', newPassword: 'UpdatedStaffPass123!' });
+    expect(changeRes.status).toBe(200);
+
+    const allowedReq = await request(app).get('/api/v1/notices').set('Cookie', tempLogin.cookie);
+    expect(allowedReq.status).toBe(200);
+  });
+
+  it('prevents concurrent duplicate application review, wrong-program enrollment, and unauthorized grade PDF access', async () => {
+    const submittedApp = await prisma.examApplication.findFirstOrThrow({ where: { status: 'SUBMITTED' } });
+    const [rev1, rev2] = await Promise.all([
+      request(app)
+        .patch(`/api/v1/examinations/applications/${submittedApp.id}/review`)
+        .set('Cookie', examCell.cookie)
+        .set('X-CSRF-Token', examCell.csrfToken)
+        .send({ status: 'APPROVED' }),
+      request(app)
+        .patch(`/api/v1/examinations/applications/${submittedApp.id}/review`)
+        .set('Cookie', examCell.cookie)
+        .set('X-CSRF-Token', examCell.csrfToken)
+        .send({ status: 'REJECTED', rejectionReason: 'Concurrent conflict test' }),
+    ]);
+    expect([rev1.status, rev2.status].sort()).toEqual([200, 409]);
+
+    // Wrong program enrollment rejected
+    const mcaSub = await prisma.subject.findFirstOrThrow({ where: { code: 'MCA101' } });
+    const bcaStudent = await prisma.student.findFirstOrThrow({ where: { id: student1.studentId! } });
+    const badEnroll = await request(app)
+      .post('/api/v1/academic/enrollments')
+      .set('Cookie', admin.cookie)
+      .set('X-CSRF-Token', admin.csrfToken)
+      .send({
+        studentId: bcaStudent.id,
+        subjectId: mcaSub.id,
+        academicSessionId: (await prisma.academicSession.findFirstOrThrow({ where: { isCurrent: true } })).id,
+        sectionId: bcaStudent.sectionId,
+      });
+    expect(badEnroll.status).toBe(400);
+
+    // Grade report PDF succeeds for owner and is forbidden for other students
+    const pastExam = await prisma.examSession.findFirstOrThrow({ where: { status: 'COMPLETED' } });
+    const ownPdf = await request(app)
+      .get(`/api/v1/results/report/${pastExam.id}/pdf`)
+      .set('Cookie', student1.cookie);
+    expect(ownPdf.status).toBe(200);
+    expect(ownPdf.headers['content-type']).toContain('application/pdf');
+
+    const crossPdf = await request(app)
+      .get(`/api/v1/results/report/${pastExam.id}/pdf?studentId=${student1.studentId}`)
+      .set('Cookie', student2.cookie);
+    expect(crossPdf.status).toBe(403);
+
+    // Disabled account immediately loses access
+    const s6 = await signIn('student6@demo.test');
+    const deactivateRes = await request(app)
+      .patch(`/api/v1/users/${s6.userId}/status`)
+      .set('Cookie', admin.cookie)
+      .set('X-CSRF-Token', admin.csrfToken)
+      .send({ status: 'INACTIVE' });
+    expect(deactivateRes.status).toBe(200);
+
+    const blockedAfterDeactivate = await request(app).get('/api/v1/auth/me').set('Cookie', s6.cookie);
+    expect(blockedAfterDeactivate.status).toBe(401);
+
+    const freshLoginDisabled = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'student6@demo.test', password: process.env.DEMO_SEED_PASSWORD ?? 'CampusDemo123!' });
+    expect(freshLoginDisabled.status).toBe(403);
   });
 });

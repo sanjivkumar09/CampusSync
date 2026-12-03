@@ -1,9 +1,14 @@
 import { ApiErrorPayload } from '../types/api';
 
 let csrfToken: string | null = null;
+let unauthorizedHandler: (() => void) | null = null;
 
 export function setCsrfToken(token: string | null) {
   csrfToken = token;
+}
+
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  unauthorizedHandler = handler;
 }
 
 export class ApiClientError extends Error {
@@ -36,6 +41,11 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     headers,
   });
 
+  if (res.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/me')) {
+    csrfToken = null;
+    unauthorizedHandler?.();
+  }
+
   if (res.status === 204) {
     return undefined as T;
   }
@@ -63,6 +73,10 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
 export async function downloadFile(path: string, filename: string): Promise<void> {
   const res = await fetch(`/api/v1${path}`, { credentials: 'include' });
+  if (res.status === 401) {
+    csrfToken = null;
+    unauthorizedHandler?.();
+  }
   if (!res.ok) {
     let msg = `Download failed (${res.status})`;
     try {

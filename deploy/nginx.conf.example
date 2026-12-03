@@ -1,3 +1,12 @@
+# CampusSync Nginx Reverse Proxy Configuration
+# Configure CampusSync .env with:
+#   HOST="127.0.0.1"
+#   PORT="4000"
+#   SERVE_STATIC_WEB="true"
+#   TRUST_PROXY="loopback"
+#   COOKIE_SECURE="1"
+#   DEMO_MODE="false"
+
 server {
     listen 80;
     server_name erp.university.example;
@@ -13,10 +22,14 @@ server {
 
     client_max_body_size 5m;
 
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     add_header X-Frame-Options "DENY" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 
+    # Note: Do NOT expose port 4000 externally in firewall rules.
+    # If deploying behind Cloudflare, configure Nginx real_ip_from Cloudflare CIDRs
+    # and set TRUST_PROXY="loopback" (or "1") in .env so Express rate limiting sees client IPs.
     location / {
         proxy_pass http://127.0.0.1:4000;
         proxy_http_version 1.1;
@@ -24,5 +37,7 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Port $server_port;
     }
 }

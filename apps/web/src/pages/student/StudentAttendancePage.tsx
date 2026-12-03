@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ColumnDef } from '@tanstack/react-table';
 import { AlertTriangle } from 'lucide-react';
-import { StatusBadge } from '../../components/ui/Badge';
+import { Badge, StatusBadge } from '../../components/ui/Badge';
 import { DataTable } from '../../components/ui/DataTable';
 import { inputClassName, selectClassName } from '../../components/ui/FormField';
 import { ErrorState, LoadingState, PageHeader, Panel } from '../../components/ui/States';
@@ -139,7 +139,9 @@ export function StudentAttendancePage() {
                     {s.total === 0 ? (
                       <span className="text-xs text-muted">No sessions yet</span>
                     ) : (
-                      <StatusBadge status={s.eligible ? 'ACTIVE' : 'REJECTED'} />
+                      <Badge tone={s.eligible ? 'success' : 'danger'}>
+                        {s.eligible ? 'Eligible' : `Below ${data.threshold}%`}
+                      </Badge>
                     )}
                   </td>
                 </tr>

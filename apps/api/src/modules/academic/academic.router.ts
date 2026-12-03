@@ -394,6 +394,23 @@ academicRouter.post(
       }),
       req.body,
     );
+
+    const [faculty, subject, section, session] = await Promise.all([
+      prisma.faculty.findUnique({ where: { id: body.facultyId } }),
+      prisma.subject.findUnique({ where: { id: body.subjectId } }),
+      prisma.section.findUnique({ where: { id: body.sectionId } }),
+      prisma.academicSession.findUnique({ where: { id: body.academicSessionId } }),
+    ]);
+    if (!faculty || !subject || !section || !session) {
+      throw Errors.badRequest('Faculty, subject, section, or academic session not found.');
+    }
+    if (section.academicSessionId !== body.academicSessionId) {
+      throw Errors.badRequest('Selected section does not belong to the chosen academic session.');
+    }
+    if (subject.programId !== section.programId || subject.semesterId !== section.semesterId) {
+      throw Errors.badRequest('Subject program and semester must match the selected section.');
+    }
+
     const item = await prisma.facultyAssignment.create({ data: body });
     res.status(201).json({ item });
   }),
@@ -455,6 +472,18 @@ academicRouter.post(
 
     if (!student || !subject || !section || !session) {
       throw Errors.badRequest('Student, subject, section, or academic session not found.');
+    }
+    if (student.academicStatus !== 'ACTIVE') {
+      throw Errors.badRequest('Only active students can be enrolled in subjects.');
+    }
+    if (section.academicSessionId !== body.academicSessionId) {
+      throw Errors.badRequest('Section does not belong to the selected academic session.');
+    }
+    if (subject.programId !== student.programId) {
+      throw Errors.badRequest('Subject belongs to a different academic program than the student.');
+    }
+    if (section.programId !== student.programId) {
+      throw Errors.badRequest('Section belongs to a different academic program than the student.');
     }
 
     const item = await prisma.$transaction(async (tx) => {
@@ -543,28 +572,28 @@ academicRouter.post(
       throw Errors.badRequest('Class end time must be after start time.');
     }
 
-    const existingSameDay = await prisma.timetableEntry.findMany({
-      where: {
-        academicSessionId: body.academicSessionId,
-        dayOfWeek: body.dayOfWeek,
-        status: RecordStatus.ACTIVE,
-      },
-    });
-
-    for (const slot of existingSameDay) {
-      if (!timesOverlap(body.startTime, body.endTime, slot.startTime, slot.endTime)) continue;
-      if (slot.sectionId === body.sectionId) {
-        throw Errors.conflict(`Section already has a class scheduled from ${slot.startTime} to ${slot.endTime}.`);
-      }
-      if (slot.facultyId === body.facultyId) {
-        throw Errors.conflict(`Faculty member is already teaching another class from ${slot.startTime} to ${slot.endTime}.`);
-      }
-      if (slot.room.toLowerCase() === body.room.toLowerCase()) {
-        throw Errors.conflict(`Room ${body.room} is occupied from ${slot.startTime} to ${slot.endTime}.`);
-      }
-    }
-
     const item = await prisma.$transaction(async (tx) => {
+      const existingSameDay = await tx.timetableEntry.findMany({
+        where: {
+          academicSessionId: body.academicSessionId,
+          dayOfWeek: body.dayOfWeek,
+          status: RecordStatus.ACTIVE,
+        },
+      });
+
+      for (const slot of existingSameDay) {
+        if (!timesOverlap(body.startTime, body.endTime, slot.startTime, slot.endTime)) continue;
+        if (slot.sectionId === body.sectionId) {
+          throw Errors.conflict(`Section already has a class scheduled from ${slot.startTime} to ${slot.endTime}.`);
+        }
+        if (slot.facultyId === body.facultyId) {
+          throw Errors.conflict(`Faculty member is already teaching another class from ${slot.startTime} to ${slot.endTime}.`);
+        }
+        if (slot.room.toLowerCase() === body.room.toLowerCase()) {
+          throw Errors.conflict(`Room ${body.room} is occupied from ${slot.startTime} to ${slot.endTime}.`);
+        }
+      }
+
       const created = await tx.timetableEntry.create({ data: body });
       await recordAudit(
         {

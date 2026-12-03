@@ -1,5 +1,6 @@
 FROM node:22-alpine AS builder
 WORKDIR /app
+RUN apk add --no-cache openssl
 
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/shared/package.json packages/shared/
@@ -17,6 +18,7 @@ RUN npm run db:generate && npm run build
 FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
+RUN apk add --no-cache openssl
 
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
@@ -26,6 +28,7 @@ COPY apps/web/package.json apps/web/
 RUN npm ci --omit=dev
 
 COPY --from=builder /app/node_modules/.prisma /app/node_modules/.prisma
+COPY --from=builder /app/node_modules/prisma /app/node_modules/prisma
 COPY --from=builder /app/packages/shared/dist /app/packages/shared/dist
 COPY --from=builder /app/apps/api/dist /app/apps/api/dist
 COPY --from=builder /app/apps/api/prisma /app/apps/api/prisma

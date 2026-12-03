@@ -5,7 +5,7 @@ import { StatusBadge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { DataTable } from '../../components/ui/DataTable';
 import { FieldWrapper, inputClassName, selectClassName } from '../../components/ui/FormField';
-import { Modal } from '../../components/ui/Modal';
+import { Modal, ConfirmDialog } from '../../components/ui/Modal';
 import { ErrorState, PageHeader, Panel, useToast } from '../../components/ui/States';
 import { apiFetch } from '../../services/api';
 import { PaginatedResponse } from '../../types/api';
@@ -34,6 +34,7 @@ export function AdminUsersPage() {
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [recoveryInfo, setRecoveryInfo] = useState<{ email: string; token: string; expiresAt: string } | null>(null);
+  const [confirmToggleUser, setConfirmToggleUser] = useState<UserRow | null>(null);
   const [form, setForm] = useState({ fullName: '', email: '', password: '', roleCode: 'EXAM_CELL' });
 
   const usersQuery = useQuery({
@@ -113,7 +114,7 @@ export function AdminUsersPage() {
       header: 'Actions',
       cell: ({ row }) => (
         <div className="flex flex-wrap gap-1.5">
-          <Button size="sm" variant="secondary" onClick={() => toggleStatus(row.original)}>
+          <Button size="sm" variant="secondary" onClick={() => setConfirmToggleUser(row.original)}>
             {row.original.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => issueRecovery(row.original)}>
@@ -219,6 +220,25 @@ export function AdminUsersPage() {
           </div>
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={!!confirmToggleUser}
+        onClose={() => setConfirmToggleUser(null)}
+        onConfirm={() => {
+          if (confirmToggleUser) {
+            void toggleStatus(confirmToggleUser);
+            setConfirmToggleUser(null);
+          }
+        }}
+        title={confirmToggleUser?.status === 'ACTIVE' ? 'Deactivate User Account' : 'Activate User Account'}
+        description={
+          confirmToggleUser?.status === 'ACTIVE'
+            ? `Deactivating ${confirmToggleUser.email} immediately revokes all active sessions and prevents sign-in.`
+            : `Re-activate ${confirmToggleUser?.email ?? ''} to restore portal access?`
+        }
+        confirmLabel={confirmToggleUser?.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+        danger={confirmToggleUser?.status === 'ACTIVE'}
+      />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { prisma } from '../config/prisma.js';
-import { Errors } from '../utils/errors.js';
+import { AppError, Errors } from '../utils/errors.js';
 import { sha256Hex } from '../utils/password.js';
 
 export const SESSION_COOKIE_NAME = 'campussync_sid';
@@ -9,6 +9,7 @@ export interface AuthContext {
   userId: number;
   email: string;
   fullName: string;
+  mustChangePassword: boolean;
   roles: string[];
   permissions: string[];
   sessionId: string;
@@ -74,6 +75,7 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
       userId: session.user.id,
       email: session.user.email,
       fullName: session.user.fullName,
+      mustChangePassword: session.user.mustChangePassword,
       roles,
       permissions: [...permSet],
       sessionId: session.id,
@@ -86,6 +88,20 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
   } catch (err) {
     next(err);
   }
+}
+
+export function requirePasswordChanged(req: Request, _res: Response, next: NextFunction): void {
+  if (req.auth?.mustChangePassword) {
+    next(
+      new AppError(
+        403,
+        'PASSWORD_CHANGE_REQUIRED',
+        'You must change your temporary password before accessing institutional resources.',
+      ),
+    );
+    return;
+  }
+  next();
 }
 
 export function requireCsrf(req: Request, _res: Response, next: NextFunction): void {

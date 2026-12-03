@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '../../components/ui/Button';
 import { FieldWrapper, inputClassName, selectClassName } from '../../components/ui/FormField';
+import { ConfirmDialog } from '../../components/ui/Modal';
 import { ErrorState, LoadingState, PageHeader, Panel, useToast } from '../../components/ui/States';
 import { apiFetch } from '../../services/api';
 
@@ -20,6 +21,7 @@ export function AdminTimetablesPage() {
     room: 'Room 301',
   });
   const [saving, setSaving] = useState(false);
+  const [confirmRemoveId, setConfirmRemoveId] = useState<number | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['admin', 'timetables-console'],
@@ -158,7 +160,7 @@ export function AdminTimetablesPage() {
                     <td className="py-2 px-3 text-xs">{e.faculty.user.fullName}</td>
                     <td className="py-2 px-3 text-xs">{e.room}</td>
                     <td className="py-2 pl-3">
-                      <Button size="sm" variant="ghost" onClick={() => handleArchive(e.id)}>Remove</Button>
+                      <Button size="sm" variant="ghost" onClick={() => setConfirmRemoveId(e.id)}>Remove</Button>
                     </td>
                   </tr>
                 ))}
@@ -167,6 +169,20 @@ export function AdminTimetablesPage() {
           </div>
         </Panel>
       </div>
+
+      <ConfirmDialog
+        open={confirmRemoveId !== null}
+        onClose={() => setConfirmRemoveId(null)}
+        onConfirm={() => {
+          if (confirmRemoveId !== null) {
+            void handleArchive(confirmRemoveId);
+            setConfirmRemoveId(null);
+          }
+        }}
+        title="Archive Timetable Entry"
+        description="Remove this scheduled class slot from active student and faculty timetables? Historical attendance records remain preserved."
+        confirmLabel="Remove Slot"
+      />
     </div>
   );
 }

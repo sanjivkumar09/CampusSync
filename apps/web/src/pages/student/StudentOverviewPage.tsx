@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { StatusBadge } from '../../components/ui/Badge';
+import { Badge, StatusBadge } from '../../components/ui/Badge';
 import { ErrorState, LoadingState, PageHeader, Panel } from '../../components/ui/States';
 import { apiFetch } from '../../services/api';
 
@@ -156,9 +156,9 @@ export function StudentOverviewPage() {
                           {c.total === 0 ? (
                             <span className="text-xs text-muted">No classes yet</span>
                           ) : c.belowThreshold ? (
-                            <StatusBadge status="REJECTED" />
+                            <Badge tone="danger">Below {data.attendanceThreshold}%</Badge>
                           ) : (
-                            <StatusBadge status="ACTIVE" />
+                            <Badge tone="success">Eligible</Badge>
                           )}
                         </td>
                       </tr>

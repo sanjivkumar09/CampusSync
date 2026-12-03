@@ -67,9 +67,7 @@ const PERMISSION_META: Array<{ code: string; module: string; description: string
   { code: PERMISSIONS.USERS_MANAGE, module: 'users', description: 'Manage user accounts, roles, and password recovery' },
 ];
 
-export async function seedDatabase(client: PrismaClient, options?: { demoPassword?: string }): Promise<void> {
-  const seedPassword = options?.demoPassword ?? env.DEMO_SEED_PASSWORD ?? 'CampusDemo123!';
-
+export async function seedCoreRbacAndDefaults(client: PrismaClient): Promise<void> {
   // 1. Roles & Permissions
   for (const perm of PERMISSION_META) {
     await client.permission.upsert({
@@ -135,6 +133,24 @@ export async function seedDatabase(client: PrismaClient, options?: { demoPasswor
       ],
     });
   }
+}
+
+export async function seedDatabase(client: PrismaClient, options?: { demoPassword?: string }): Promise<void> {
+  if (env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true') {
+    throw new Error(
+      'Refusing to seed shared demonstration accounts in NODE_ENV=production. Use db:bootstrap-admin for production or set ALLOW_DEMO_SEED=true for an isolated demo deployment.',
+    );
+  }
+  if (!env.DEMO_MODE && env.NODE_ENV !== 'test') {
+    throw new Error('Refusing to seed demonstration accounts while DEMO_MODE is false.');
+  }
+
+  const seedPassword = options?.demoPassword ?? env.DEMO_SEED_PASSWORD;
+  if (!seedPassword || seedPassword.length < 12) {
+    throw new Error('DEMO_SEED_PASSWORD (>= 12 characters) is required to seed demonstration accounts.');
+  }
+
+  await seedCoreRbacAndDefaults(client);
 
   // Skip synthetic dataset if already seeded
   const existingDeptCount = await client.department.count();

@@ -238,7 +238,11 @@ export function AdminStudentsPage() {
   };
 
   const columns: ColumnDef<StudentRow, unknown>[] = [
-    { header: 'Enrollment No', accessorKey: 'enrollmentNumber' },
+    {
+      header: 'Enrollment No',
+      accessorKey: 'enrollmentNumber',
+      cell: ({ row }) => <span className="whitespace-nowrap font-mono text-xs">{row.original.enrollmentNumber}</span>,
+    },
     {
       header: 'Student',
       cell: ({ row }) => (

@@ -134,15 +134,28 @@ resultsRouter.post(
       req.body,
     );
 
-    const [examSubject, subject, rules] = await Promise.all([
+    const [examSession, examSubject, subject, rules, enrolled] = await Promise.all([
+      prisma.examSession.findUnique({ where: { id: body.examSessionId } }),
       prisma.examSubject.findUnique({
         where: { examSessionId_subjectId: { examSessionId: body.examSessionId, subjectId: body.subjectId } },
       }),
       prisma.subject.findUnique({ where: { id: body.subjectId } }),
       prisma.gradingRule.findMany(),
+      prisma.enrollment.findMany({
+        where: { subjectId: body.subjectId, status: { in: ['ACTIVE', 'COMPLETED'] } },
+        select: { studentId: true },
+      }),
     ]);
 
+    if (!examSession) throw Errors.notFound('Examination session not found.');
     if (!subject) throw Errors.notFound('Subject not found.');
+
+    const enrolledSet = new Set(enrolled.map((e) => e.studentId));
+    for (const entry of body.entries) {
+      if (!enrolledSet.has(entry.studentId)) {
+        throw Errors.badRequest(`Student ID ${entry.studentId} is not enrolled in ${subject.code}.`);
+      }
+    }
     const maxMarks = examSubject?.maxMarks ?? subject.maxMarks;
     const passingMarks = examSubject?.passingMarks ?? subject.passingMarks;
 
@@ -248,8 +261,8 @@ resultsRouter.patch(
         where: { id: { in: body.resultIds }, status: ResultStatus.DRAFT },
         data: { status: ResultStatus.VERIFIED, verifiedById: req.auth!.userId, verifiedAt: new Date() },
       });
-      if (resUpdate.count === 0) {
-        throw Errors.conflict('No DRAFT results matched the selection for verification.');
+      if (resUpdate.count !== body.resultIds.length) {
+        throw Errors.conflict('All selected results must be in DRAFT state to be verified.');
       }
       await recordAudit(
         {
@@ -280,19 +293,12 @@ resultsRouter.patch(
     );
 
     const updated = await prisma.$transaction(async (tx) => {
-      const existing = await tx.result.findMany({
-        where: { id: { in: body.resultIds } },
-        select: { id: true, status: true },
-      });
-      if (existing.some((r) => r.status === ResultStatus.DRAFT)) {
-        throw Errors.conflict('Draft results must be verified before publication.');
-      }
       const resUpdate = await tx.result.updateMany({
         where: { id: { in: body.resultIds }, status: ResultStatus.VERIFIED },
         data: { status: ResultStatus.PUBLISHED, publishedById: req.auth!.userId, publishedAt: new Date() },
       });
-      if (resUpdate.count === 0) {
-        throw Errors.conflict('No VERIFIED results matched the selection for publication.');
+      if (resUpdate.count !== body.resultIds.length) {
+        throw Errors.conflict('All selected results must be VERIFIED before publication.');
       }
       await recordAudit(
         {
@@ -326,27 +332,30 @@ resultsRouter.post(
       req.body,
     );
 
-    const result = await prisma.result.findUnique({ where: { id } });
-    if (!result) throw Errors.notFound('Result record not found.');
-    if (body.newMarks > result.maxMarks) {
-      throw Errors.badRequest(`Marks cannot exceed maximum (${result.maxMarks}).`);
-    }
-
     const rules = await prisma.gradingRule.findMany();
-    const graded = computeGrade(
-      body.newMarks,
-      result.maxMarks,
-      result.passingMarks,
-      rules.map((r) => ({
-        minPercentage: Number(r.minPercentage),
-        maxPercentage: Number(r.maxPercentage),
-        gradeLetter: r.gradeLetter,
-        gradePoint: Number(r.gradePoint),
-        isPassing: r.isPassing,
-      })),
-    );
-
     const updated = await prisma.$transaction(async (tx) => {
+      const result = await tx.result.findUnique({ where: { id } });
+      if (!result) throw Errors.notFound('Result record not found.');
+      if (result.status !== ResultStatus.PUBLISHED) {
+        throw Errors.conflict('Only PUBLISHED results use the controlled correction workflow.');
+      }
+      if (body.newMarks > result.maxMarks) {
+        throw Errors.badRequest(`Marks cannot exceed maximum (${result.maxMarks}).`);
+      }
+
+      const graded = computeGrade(
+        body.newMarks,
+        result.maxMarks,
+        result.passingMarks,
+        rules.map((r) => ({
+          minPercentage: Number(r.minPercentage),
+          maxPercentage: Number(r.maxPercentage),
+          gradeLetter: r.gradeLetter,
+          gradePoint: Number(r.gradePoint),
+          isPassing: r.isPassing,
+        })),
+      );
+
       await tx.resultCorrectionLog.create({
         data: {
           resultId: id,
@@ -461,6 +470,10 @@ resultsRouter.get(
 
       doc.font('Helvetica').fontSize(9);
       for (const r of items) {
+        if (y > 730) {
+          doc.addPage();
+          y = 50;
+        }
         doc.text(r.subject.code, 42, y, { width: 60 });
         doc.text(r.subject.title, 105, y, { width: 195 });
         doc.text(String(r.subject.credits), 305, y);
@@ -468,7 +481,7 @@ resultsRouter.get(
         doc.text(r.gradeLetter, 415, y);
         doc.text(Number(r.gradePoint).toFixed(1), 465, y);
         doc.text(r.isPass ? 'PASS' : 'FAIL', 505, y);
-        y += 20;
+        y += 22;
       }
 
       doc.moveDown(1.5);

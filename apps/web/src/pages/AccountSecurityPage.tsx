@@ -43,6 +43,12 @@ export function AccountSecurityPage() {
         breadcrumbs={[{ label: 'Account' }, { label: 'Security' }]}
       />
 
+      {user?.mustChangePassword && (
+        <div role="alert" className="mb-5 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <strong>Password Change Required:</strong> Update your temporary password below before accessing other CampusSync modules.
+        </div>
+      )}
+
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel title="Account Summary">
           <dl className="divide-y divide-border text-sm">

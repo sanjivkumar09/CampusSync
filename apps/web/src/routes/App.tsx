@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ROLES } from '@campussync/shared';
 import { LoadingState, PageHeader, Panel } from '../components/ui/States';
 import { resolveHomeRoute, useAuth } from '../hooks/useAuth';
@@ -22,6 +22,7 @@ import { FacultyAttendancePage } from '../pages/faculty/FacultyAttendancePage';
 import { FacultyClassesPage } from '../pages/faculty/FacultyClassesPage';
 import { FacultyNoticesPage } from '../pages/faculty/FacultyNoticesPage';
 import { FacultyOverviewPage } from '../pages/faculty/FacultyOverviewPage';
+import { FacultyProfilePage } from '../pages/faculty/FacultyProfilePage';
 import { StudentAttendancePage } from '../pages/student/StudentAttendancePage';
 import { StudentCoursesPage } from '../pages/student/StudentCoursesPage';
 import { StudentExaminationsPage } from '../pages/student/StudentExaminationsPage';
@@ -33,6 +34,7 @@ import { StudentTimetablePage } from '../pages/student/StudentTimetablePage';
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth();
+  const location = useLocation();
   if (isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas p-6">
@@ -43,6 +45,9 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
     );
   }
   if (!user) return <Navigate to="/login" replace />;
+  if (user.mustChangePassword && location.pathname !== '/account/security') {
+    return <Navigate to="/account/security" replace />;
+  }
   return <>{children}</>;
 }
 
@@ -190,6 +195,14 @@ export function AppRoutes() {
             element={
               <RequireRole roles={[ROLES.FACULTY]}>
                 <FacultyNoticesPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="faculty/profile"
+            element={
+              <RequireRole roles={[ROLES.FACULTY]}>
+                <FacultyProfilePage />
               </RequireRole>
             }
           />
