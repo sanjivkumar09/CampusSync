@@ -129,11 +129,11 @@ noticesRouter.post(
 
     if (!canPublishAll) {
       // Faculty restricted strictly to assigned subject + STUDENT audience
-      if (!auth.facultyId || !body.subjectId) {
-        throw Errors.badRequest('Faculty notices must target an assigned subject.');
-      }
       if (body.targetAudience !== 'STUDENT') {
         throw Errors.forbidden('Faculty cannot publish university-wide or non-student notices.');
+      }
+      if (!auth.facultyId || !body.subjectId) {
+        throw Errors.badRequest('Faculty notices must target an assigned subject.');
       }
       const assignment = await prisma.facultyAssignment.findFirst({
         where: { facultyId: auth.facultyId, subjectId: body.subjectId, status: 'ACTIVE' },

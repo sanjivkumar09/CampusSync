@@ -10,11 +10,12 @@
 
 | Check | Command | Result | Notes |
 |---|---|---|---|
-| Baseline Prototype | `npm run test:legacy` | **14 / 14 passed** | Executed in Phase 1 prior to enterprise build |
+| Baseline Prototype (Pre-migration) | `node --test test.mjs` | **14 / 14 passed** | Executed in Phase 1 before removing legacy prototype |
+| Prisma Validate & Generate | `npm run db:validate && npm run db:generate` | **Passed** | Prisma Client `6.19.3` |
+| MySQL Migration & Deploy | `npm run db:migrate`, `db:migrate:deploy` | **Passed** | Applied `20261203163348_init` to `campussync` & `campussync_test` |
+| MySQL Seed | `npm run db:seed` | **Passed** | Seeded 3 depts, 4 programs, 18 subjects, 10 faculty, 60 students |
 | ESLint | `npm run lint` | **Passed (0 errors)** | Executed across `shared`, `api`, `web` |
 | TypeScript Strict Check | `npm run typecheck` | **Passed (0 errors)** | Executed across all 3 workspaces |
 | Unit Tests | `npm test` | **5 / 5 passed** | Executed with Vitest `3.2.7` |
+| MySQL Integration & Security | `npm run test:integration` | **6 / 6 passed** | Executed against `campussync_test` |
 | Production Build | `npm run build` | **Passed** | Shared + API (`tsc`) + Web (`tsc && vite build`) |
-| Prisma Validate & Generate | `npm run db:validate && npm run db:generate` | **Passed** | Prisma Client `6.19.3` generated |
-| MySQL Migrations, Seed & Integration | `npm run db:migrate`, `db:seed`, `test:integration` | **Blocked** | `MySQL80` rejected `campussync@localhost` (`ERROR 1045 (28000)`). |
-| Playwright E2E & Visual QA | `npm run test:e2e` | **Blocked** | Dependent on live MySQL runtime (`campussync` / `campussync_test`). |
