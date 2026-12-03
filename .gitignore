@@ -1,4 +1,13 @@
 *.db
 *.db-*
+*.db.bak
+backups/
 .env
+.env.local
 node_modules/
+dist/
+apps/*/dist/
+packages/*/dist/
+playwright-report/
+test-results/
+coverage/

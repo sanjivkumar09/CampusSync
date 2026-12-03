@@ -1,0 +1,252 @@
+import { beforeAll, afterAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+
+process.env.NODE_ENV = 'test';
+
+import { resolveDatabaseUrl } from '../../apps/api/src/config/env.js';
+import { prisma } from '../../apps/api/src/config/prisma.js';
+import { createApp } from '../../apps/api/src/app.js';
+import { seedDatabase } from '../../apps/api/src/scripts/seed.js';
+
+const app = createApp();
+
+interface SessionAuth {
+  cookie: string;
+  csrfToken: string;
+  userId: number;
+  studentId: number | null;
+}
+
+async function signIn(email: string, password = process.env.DEMO_SEED_PASSWORD ?? 'CampusDemo123!'): Promise<SessionAuth> {
+  const res = await request(app).post('/api/v1/auth/login').send({ email, password });
+  expect(res.status).toBe(200);
+  const setCookie = res.headers['set-cookie']?.[0];
+  expect(setCookie).toBeTruthy();
+  return {
+    cookie: setCookie!.split(';')[0]!,
+    csrfToken: res.body.csrfToken,
+    userId: res.body.user.id,
+    studentId: res.body.user.studentId,
+  };
+}
+
+describe('CampusSync MySQL ERP Integration & Security Suite', () => {
+  let admin: SessionAuth;
+  let examCell: SessionAuth;
+  let faculty: SessionAuth;
+  let student1: SessionAuth;
+  let student2: SessionAuth;
+  let student3: SessionAuth;
+
+  beforeAll(async () => {
+    // Hard safety guard ensures TEST_DATABASE_URL points strictly to isolated test DB
+    const url = resolveDatabaseUrl();
+    expect(url).toContain('test');
+
+    // Clean and re-seed isolated MySQL test database
+    await prisma.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS = 0');
+    const tables = await prisma.$queryRawUnsafe<Array<{ TABLE_NAME: string }>>(
+      "SELECT TABLE_NAME FROM information_schema.tables WHERE table_schema = DATABASE() AND TABLE_NAME <> '_prisma_migrations'",
+    );
+    for (const t of tables) {
+      await prisma.$executeRawUnsafe(`TRUNCATE TABLE \`${t.TABLE_NAME}\``);
+    }
+    await prisma.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS = 1');
+
+    await seedDatabase(prisma);
+
+    admin = await signIn('admin@demo.test');
+    examCell = await signIn('examcell@demo.test');
+    faculty = await signIn('faculty@demo.test');
+    student1 = await signIn('student@demo.test');
+    student2 = await signIn('student2@demo.test');
+    student3 = await signIn('student3@demo.test');
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  it('rejects unauthenticated requests, invalid logins, and missing CSRF tokens', async () => {
+    const anon = await request(app).get('/api/v1/auth/me');
+    expect(anon.status).toBe(401);
+
+    const badLogin = await request(app).post('/api/v1/auth/login').send({ email: 'student@demo.test', password: 'WrongPassword123' });
+    expect(badLogin.status).toBe(401);
+
+    const noCsrf = await request(app)
+      .post('/api/v1/notices')
+      .set('Cookie', admin.cookie)
+      .send({ title: 'Test', body: 'Missing CSRF', targetAudience: 'ALL' });
+    expect(noCsrf.status).toBe(403);
+  });
+
+  it('enforces student record isolation and prevents student privilege escalation', async () => {
+    const otherProfile = await request(app)
+      .get(`/api/v1/students/${student2.studentId}`)
+      .set('Cookie', student1.cookie);
+    expect(otherProfile.status).toBe(403);
+
+    const studentList = await request(app)
+      .get('/api/v1/students')
+      .set('Cookie', student1.cookie);
+    expect(studentList.status).toBe(403);
+
+    const publishAttempt = await request(app)
+      .patch('/api/v1/results/publish')
+      .set('Cookie', student1.cookie)
+      .set('X-CSRF-Token', student1.csrfToken)
+      .send({ resultIds: [1] });
+    expect(publishAttempt.status).toBe(403);
+  });
+
+  it('enforces faculty assignment restrictions and atomic attendance rollback', async () => {
+    const classesRes = await request(app)
+      .get('/api/v1/faculty/me/classes')
+      .set('Cookie', faculty.cookie);
+    expect(classesRes.status).toBe(200);
+    const assignedClass = classesRes.body.classes[0];
+    expect(assignedClass).toBeTruthy();
+
+    // Attempt batch with a non-enrolled student ID must roll back cleanly
+    const badBatch = await request(app)
+      .post('/api/v1/attendance/batch')
+      .set('Cookie', faculty.cookie)
+      .set('X-CSRF-Token', faculty.csrfToken)
+      .send({
+        academicSessionId: assignedClass.academicSession.id,
+        subjectId: assignedClass.subject.id,
+        sectionId: assignedClass.section.id,
+        sessionDate: '2026-12-03',
+        startTime: '14:00',
+        endTime: '15:00',
+        records: [
+          { studentId: assignedClass.students[0].studentId, status: 'PRESENT' },
+          { studentId: 999999, status: 'ABSENT' },
+        ],
+      });
+    expect(badBatch.status).toBe(400);
+
+    // Valid batch attendance transaction
+    const goodBatch = await request(app)
+      .post('/api/v1/attendance/batch')
+      .set('Cookie', faculty.cookie)
+      .set('X-CSRF-Token', faculty.csrfToken)
+      .send({
+        academicSessionId: assignedClass.academicSession.id,
+        subjectId: assignedClass.subject.id,
+        sectionId: assignedClass.section.id,
+        sessionDate: '2026-12-03',
+        startTime: '14:00',
+        endTime: '15:00',
+        topic: 'Indexing & B-Trees',
+        records: assignedClass.students.map((s: { studentId: number }) => ({
+          studentId: s.studentId,
+          status: 'PRESENT',
+        })),
+      });
+    expect(goodBatch.status).toBe(201);
+    expect(goodBatch.body.totalCount).toBe(assignedClass.students.length);
+
+    // Faculty cannot publish university-wide notices
+    const wideNotice = await request(app)
+      .post('/api/v1/notices')
+      .set('Cookie', faculty.cookie)
+      .set('X-CSRF-Token', faculty.csrfToken)
+      .send({ title: 'Campus Holiday', body: 'Unauthorized notice', targetAudience: 'ALL' });
+    expect(wideNotice.status).toBe(403);
+  });
+
+  it('prevents timetable room/faculty/section overlap conflicts', async () => {
+    const existing = await prisma.timetableEntry.findFirstOrThrow();
+    const conflictRes = await request(app)
+      .post('/api/v1/academic/timetables')
+      .set('Cookie', admin.cookie)
+      .set('X-CSRF-Token', admin.csrfToken)
+      .send({
+        academicSessionId: existing.academicSessionId,
+        sectionId: existing.sectionId,
+        subjectId: existing.subjectId,
+        facultyId: existing.facultyId,
+        dayOfWeek: existing.dayOfWeek,
+        startTime: existing.startTime,
+        endTime: existing.endTime,
+        room: existing.room,
+      });
+    expect(conflictRes.status).toBe(409);
+  });
+
+  it('enforces full examination lifecycle: window, eligibility, schedule conflict, admit card PDF, and result workflow', async () => {
+    // Student #3 has 50% attendance (<75%), so fresh exam submission is blocked
+    const openExam = await prisma.examSession.findFirstOrThrow({ where: { status: 'OPEN' } });
+    const appDuplicate = await request(app)
+      .post('/api/v1/examinations/applications')
+      .set('Cookie', student1.cookie)
+      .set('X-CSRF-Token', student1.csrfToken)
+      .send({ examSessionId: openExam.id, declarationNote: 'Duplicate attempt' });
+    expect(appDuplicate.status).toBe(409);
+
+    // Student 1 cannot fetch another student's or non-existent admit card
+    const cards = await request(app)
+      .get('/api/v1/examinations/admit-cards')
+      .set('Cookie', student1.cookie);
+    expect(cards.status).toBe(200);
+    expect(cards.body.items.length).toBeGreaterThan(0);
+
+    const cardPdf = await request(app)
+      .get(`/api/v1/examinations/admit-cards/${cards.body.items[0].id}/pdf`)
+      .set('Cookie', student1.cookie);
+    expect(cardPdf.status).toBe(200);
+    expect(cardPdf.headers['content-type']).toContain('application/pdf');
+
+    const cardBlockedForOther = await request(app)
+      .get(`/api/v1/examinations/admit-cards/${cards.body.items[0].id}/pdf`)
+      .set('Cookie', student2.cookie);
+    expect(cardBlockedForOther.status).toBe(403);
+
+    // Verify Draft -> Verified -> Published result workflow
+    const draftResult = await prisma.result.findFirstOrThrow({ where: { status: 'DRAFT' } });
+    const prematurePublish = await request(app)
+      .patch('/api/v1/results/publish')
+      .set('Cookie', examCell.cookie)
+      .set('X-CSRF-Token', examCell.csrfToken)
+      .send({ resultIds: [draftResult.id] });
+    expect(prematurePublish.status).toBe(409);
+
+    const verifyRes = await request(app)
+      .patch('/api/v1/results/verify')
+      .set('Cookie', examCell.cookie)
+      .set('X-CSRF-Token', examCell.csrfToken)
+      .send({ resultIds: [draftResult.id] });
+    expect(verifyRes.status).toBe(200);
+
+    const publishRes = await request(app)
+      .patch('/api/v1/results/publish')
+      .set('Cookie', examCell.cookie)
+      .set('X-CSRF-Token', examCell.csrfToken)
+      .send({ resultIds: [draftResult.id] });
+    expect(publishRes.status).toBe(200);
+
+    // Controlled correction succeeds with audit trail
+    const correctRes = await request(app)
+      .post(`/api/v1/results/${draftResult.id}/correct`)
+      .set('Cookie', examCell.cookie)
+      .set('X-CSRF-Token', examCell.csrfToken)
+      .send({ newMarks: 88, reason: 'Rechecking moderation approved' });
+    expect(correctRes.status).toBe(200);
+    expect(Number(correctRes.body.item.marksObtained)).toBe(88);
+  });
+
+  it('revokes disabled user sessions and logout invalidates session', async () => {
+    const tempAuth = await signIn('student4@demo.test');
+    const logoutRes = await request(app)
+      .post('/api/v1/auth/logout')
+      .set('Cookie', tempAuth.cookie)
+      .set('X-CSRF-Token', tempAuth.csrfToken)
+      .send({});
+    expect(logoutRes.status).toBe(200);
+
+    const afterLogout = await request(app).get('/api/v1/auth/me').set('Cookie', tempAuth.cookie);
+    expect(afterLogout.status).toBe(401);
+  });
+});

@@ -1,0 +1,15 @@
+:root {
+  --cs-navy: #142538;
+  --cs-navy-hover: #1c334d;
+  --cs-navy-muted: #243b55;
+  --cs-action: #285b97;
+  --cs-action-hover: #1f4a7c;
+  --cs-action-soft: #eef4fb;
+  --cs-canvas: #f5f6f8;
+  --cs-surface: #ffffff;
+  --cs-subtle: #f9fafb;
+  --cs-ink: #182230;
+  --cs-muted: #667085;
+  --cs-border: #e1e5eb;
+  --cs-focus: #285b97;
+}

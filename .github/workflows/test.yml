@@ -1,11 +1,70 @@
-name: CampusSync tests
-on: [push, pull_request]
+name: CampusSync CI
+
+on:
+  push:
+    branches: [main, feat/enterprise-platform]
+  pull_request:
+
 jobs:
-  test:
+  verify:
     runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_password
+          MYSQL_DATABASE: campussync
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -pci_root_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: mysql://root:ci_root_password@127.0.0.1:3306/campussync
+      TEST_DATABASE_URL: mysql://root:ci_root_password@127.0.0.1:3306/campussync_test
+      SHADOW_DATABASE_URL: mysql://root:ci_root_password@127.0.0.1:3306/campussync_shadow
+      SESSION_SECRET: ci-session-secret-minimum-32-characters-long
+      DEMO_MODE: "true"
+      DEMO_SEED_PASSWORD: CampusDemo123!
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm test
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Initialize test and shadow MySQL schemas
+        run: |
+          mysql -h 127.0.0.1 -u root -pci_root_password -e "
+            CREATE DATABASE IF NOT EXISTS campussync_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+            CREATE DATABASE IF NOT EXISTS campussync_shadow CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+          "
+
+      - name: Generate Prisma Client
+        run: npm run db:generate
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Apply schema to test database and run integration tests
+        run: |
+          DATABASE_URL="$TEST_DATABASE_URL" npm run db:migrate:deploy || npx --workspace=@campussync/api prisma db push
+          npm run test:integration
+
+      - name: Validate production build
+        run: npm run build

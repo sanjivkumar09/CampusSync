@@ -1,1 +1,44 @@
-{"name":"campussync","version":"1.0.0","private":true,"type":"module","engines":{"node":">=22.13.0"},"scripts":{"start":"node server.mjs","test":"node --test test.mjs"}}
+{
+  "name": "campussync",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0",
+    "npm": ">=10.0.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,green \"npm run dev --workspace=@campussync/api\" \"npm run dev --workspace=@campussync/web\"",
+    "dev:api": "npm run dev --workspace=@campussync/api",
+    "dev:web": "npm run dev --workspace=@campussync/web",
+    "build": "npm run build --workspace=@campussync/shared && npm run build --workspace=@campussync/api && npm run build --workspace=@campussync/web",
+    "start": "npm run start --workspace=@campussync/api",
+    "start:legacy": "node server.mjs",
+    "lint": "eslint packages/shared/src apps/api/src apps/web/src",
+    "typecheck": "npm run typecheck --workspace=@campussync/shared && npm run typecheck --workspace=@campussync/api && npm run typecheck --workspace=@campussync/web",
+    "test": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "test:all": "vitest run",
+    "test:legacy": "node --test test.mjs",
+    "test:e2e": "playwright test",
+    "db:generate": "npm run db:generate --workspace=@campussync/api",
+    "db:migrate": "npm run db:migrate --workspace=@campussync/api",
+    "db:migrate:deploy": "npm run db:migrate:deploy --workspace=@campussync/api",
+    "db:seed": "npm run db:seed --workspace=@campussync/api"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "@typescript-eslint/eslint-plugin": "^8.31.1",
+    "@typescript-eslint/parser": "^8.31.1",
+    "concurrently": "^9.1.2",
+    "eslint": "^9.25.1",
+    "supertest": "^7.1.0",
+    "@types/supertest": "^6.0.3",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.2"
+  }
+}

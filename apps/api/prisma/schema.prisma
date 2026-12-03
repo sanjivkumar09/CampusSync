@@ -1,0 +1,758 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider          = "mysql"
+  url               = env("DATABASE_URL")
+  shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum RecordStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum DegreeType {
+  UG
+  PG
+  DIPLOMA
+}
+
+enum AcademicStatus {
+  ACTIVE
+  PROBATION
+  GRADUATED
+  WITHDRAWN
+  SUSPENDED
+}
+
+enum FacultyStatus {
+  ACTIVE
+  ON_LEAVE
+  ARCHIVED
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  DROPPED
+  COMPLETED
+}
+
+enum DayOfWeek {
+  MON
+  TUE
+  WED
+  THU
+  FRI
+  SAT
+}
+
+enum ClassSessionStatus {
+  COMPLETED
+  CANCELLED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+}
+
+enum ExamType {
+  REGULAR
+  SUPPLEMENTARY
+  MIDTERM
+}
+
+enum ExamSessionStatus {
+  DRAFT
+  OPEN
+  CLOSED
+  COMPLETED
+  ARCHIVED
+}
+
+enum ExamApplicationStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum PublishStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum ResultStatus {
+  DRAFT
+  VERIFIED
+  PUBLISHED
+}
+
+enum NoticeAudience {
+  ALL
+  STUDENT
+  FACULTY
+  ADMIN
+  EXAM_CELL
+}
+
+enum NoticeStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model User {
+  id                 Int                  @id @default(autoincrement())
+  email              String               @unique @db.VarChar(191)
+  passwordHash       String               @db.VarChar(255)
+  fullName           String               @db.VarChar(150)
+  phone              String?              @db.VarChar(30)
+  status             UserStatus           @default(ACTIVE)
+  mustChangePassword Boolean              @default(false)
+  lastLoginAt        DateTime?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  roles              UserRole[]
+  sessions           Session[]
+  resetTokens        PasswordResetToken[] @relation("ResetTarget")
+  issuedResetTokens  PasswordResetToken[] @relation("ResetIssuer")
+  studentProfile     Student?
+  facultyProfile     Faculty?
+  createdSessions    ClassSession[]       @relation("SessionCreator")
+  markedAttendances  AttendanceRecord[]   @relation("AttendanceMarker")
+  updatedAttendances AttendanceRecord[]   @relation("AttendanceUpdater")
+  reviewedApps       ExamApplication[]    @relation("ApplicationReviewer")
+  publishedSchedules ExamSchedule[]       @relation("SchedulePublisher")
+  issuedAdmitCards   AdmitCard[]          @relation("AdmitCardIssuer")
+  enteredResults     Result[]             @relation("ResultEnterer")
+  verifiedResults    Result[]             @relation("ResultVerifier")
+  publishedResults   Result[]             @relation("ResultPublisher")
+  resultCorrections  ResultCorrectionLog[]
+  authoredNotices    Notice[]             @relation("NoticeAuthor")
+  auditLogs          AuditLog[]
+
+  @@index([status])
+  @@map("users")
+}
+
+model Role {
+  id          Int              @id @default(autoincrement())
+  code        String           @unique @db.VarChar(50)
+  name        String           @db.VarChar(100)
+  description String?          @db.VarChar(255)
+  isSystem    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  users       UserRole[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          Int              @id @default(autoincrement())
+  code        String           @unique @db.VarChar(80)
+  module      String           @db.VarChar(50)
+  description String           @db.VarChar(255)
+
+  roles       RolePermission[]
+
+  @@index([module])
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       Int
+  permissionId Int
+
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  userId Int
+  roleId Int
+
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model Session {
+  id        String    @id @db.VarChar(64)
+  userId    Int
+  tokenHash String    @unique @db.VarChar(128)
+  csrfToken String    @db.VarChar(128)
+  userAgent String?   @db.VarChar(255)
+  ipAddress String?   @db.VarChar(64)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("sessions")
+}
+
+model PasswordResetToken {
+  id         Int       @id @default(autoincrement())
+  userId     Int
+  tokenHash  String    @unique @db.VarChar(128)
+  issuedById Int?
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  user       User      @relation("ResetTarget", fields: [userId], references: [id], onDelete: Cascade)
+  issuedBy   User?     @relation("ResetIssuer", fields: [issuedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, expiresAt])
+  @@map("password_reset_tokens")
+}
+
+model AcademicSession {
+  id           Int                 @id @default(autoincrement())
+  code         String              @unique @db.VarChar(32)
+  name         String              @db.VarChar(120)
+  startDate    DateTime            @db.Date
+  endDate      DateTime            @db.Date
+  isCurrent    Boolean             @default(false)
+  status       RecordStatus        @default(ACTIVE)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  sections     Section[]
+  assignments  FacultyAssignment[]
+  enrollments  Enrollment[]
+  timetables   TimetableEntry[]
+  classSessions ClassSession[]
+  examSessions ExamSession[]
+  gradingRules GradingRule[]
+
+  @@index([status, isCurrent])
+  @@map("academic_sessions")
+}
+
+model Department {
+  id        Int          @id @default(autoincrement())
+  code      String       @unique @db.VarChar(24)
+  name      String       @db.VarChar(150)
+  headName  String?      @db.VarChar(150)
+  status    RecordStatus @default(ACTIVE)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  programs  Program[]
+  subjects  Subject[]
+  students  Student[]
+  faculty   Faculty[]
+  notices   Notice[]
+
+  @@index([status])
+  @@map("departments")
+}
+
+model Program {
+  id             Int           @id @default(autoincrement())
+  departmentId   Int
+  code           String        @unique @db.VarChar(24)
+  name           String        @db.VarChar(150)
+  degreeType     DegreeType    @default(UG)
+  totalSemesters Int           @default(6)
+  status         RecordStatus  @default(ACTIVE)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  department     Department    @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  semesters      Semester[]
+  sections       Section[]
+  subjects       Subject[]
+  students       Student[]
+  examSubjects   ExamSubject[]
+
+  @@index([departmentId, status])
+  @@map("programs")
+}
+
+model Semester {
+  id           Int           @id @default(autoincrement())
+  programId    Int
+  number       Int
+  name         String        @db.VarChar(64)
+  status       RecordStatus  @default(ACTIVE)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  program      Program       @relation(fields: [programId], references: [id], onDelete: Restrict)
+  sections     Section[]
+  subjects     Subject[]
+  students     Student[]
+  examSubjects ExamSubject[]
+
+  @@unique([programId, number])
+  @@index([programId, status])
+  @@map("semesters")
+}
+
+model Section {
+  id                Int                 @id @default(autoincrement())
+  programId         Int
+  semesterId        Int
+  academicSessionId Int
+  name              String              @db.VarChar(40)
+  capacity          Int                 @default(60)
+  status            RecordStatus        @default(ACTIVE)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  program           Program             @relation(fields: [programId], references: [id], onDelete: Restrict)
+  semester          Semester            @relation(fields: [semesterId], references: [id], onDelete: Restrict)
+  academicSession   AcademicSession     @relation(fields: [academicSessionId], references: [id], onDelete: Restrict)
+  students          Student[]
+  assignments       FacultyAssignment[]
+  enrollments       Enrollment[]
+  timetables        TimetableEntry[]
+  classSessions     ClassSession[]
+  notices           Notice[]
+
+  @@unique([semesterId, academicSessionId, name])
+  @@index([academicSessionId, programId, semesterId])
+  @@map("sections")
+}
+
+model Subject {
+  id             Int                 @id @default(autoincrement())
+  departmentId   Int
+  programId      Int
+  semesterId     Int
+  code           String              @unique @db.VarChar(32)
+  title          String              @db.VarChar(180)
+  credits        Int                 @default(4)
+  maxMarks       Int                 @default(100)
+  passingMarks   Int                 @default(40)
+  status         RecordStatus        @default(ACTIVE)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  department     Department          @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  program        Program             @relation(fields: [programId], references: [id], onDelete: Restrict)
+  semester       Semester            @relation(fields: [semesterId], references: [id], onDelete: Restrict)
+  assignments    FacultyAssignment[]
+  enrollments    Enrollment[]
+  timetables     TimetableEntry[]
+  classSessions  ClassSession[]
+  examSubjects   ExamSubject[]
+  examSchedules  ExamSchedule[]
+  results        Result[]
+  notices        Notice[]
+
+  @@index([programId, semesterId, status])
+  @@map("subjects")
+}
+
+model Student {
+  id                Int               @id @default(autoincrement())
+  userId            Int               @unique
+  enrollmentNumber  String            @unique @db.VarChar(40)
+  departmentId      Int
+  programId         Int
+  batchYear         Int
+  currentSemesterId Int
+  sectionId         Int
+  guardianName      String?           @db.VarChar(150)
+  address           String?           @db.VarChar(255)
+  dateOfBirth       DateTime?         @db.Date
+  academicStatus    AcademicStatus    @default(ACTIVE)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department        Department        @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  program           Program           @relation(fields: [programId], references: [id], onDelete: Restrict)
+  currentSemester   Semester          @relation(fields: [currentSemesterId], references: [id], onDelete: Restrict)
+  section           Section           @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  enrollments       Enrollment[]
+  attendanceRecords AttendanceRecord[]
+  examApplications  ExamApplication[]
+  admitCards        AdmitCard[]
+  results           Result[]
+
+  @@index([departmentId, programId, currentSemesterId, sectionId])
+  @@index([academicStatus])
+  @@map("students")
+}
+
+model Faculty {
+  id             Int                 @id @default(autoincrement())
+  userId         Int                 @unique
+  employeeCode   String              @unique @db.VarChar(40)
+  departmentId   Int
+  designation    String              @db.VarChar(100)
+  specialization String?             @db.VarChar(150)
+  officeRoom     String?             @db.VarChar(50)
+  status         FacultyStatus       @default(ACTIVE)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department     Department          @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  assignments    FacultyAssignment[]
+  timetables     TimetableEntry[]
+  classSessions  ClassSession[]
+
+  @@index([departmentId, status])
+  @@map("faculty")
+}
+
+model FacultyAssignment {
+  id                Int             @id @default(autoincrement())
+  facultyId         Int
+  subjectId         Int
+  academicSessionId Int
+  sectionId         Int
+  status            RecordStatus    @default(ACTIVE)
+  createdAt         DateTime        @default(now())
+
+  faculty           Faculty         @relation(fields: [facultyId], references: [id], onDelete: Restrict)
+  subject           Subject         @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  academicSession   AcademicSession @relation(fields: [academicSessionId], references: [id], onDelete: Restrict)
+  section           Section         @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+
+  @@unique([facultyId, subjectId, academicSessionId, sectionId])
+  @@index([subjectId, academicSessionId, sectionId])
+  @@map("faculty_assignments")
+}
+
+model Enrollment {
+  id                Int              @id @default(autoincrement())
+  studentId         Int
+  subjectId         Int
+  academicSessionId Int
+  sectionId         Int
+  status            EnrollmentStatus @default(ACTIVE)
+  enrolledAt        DateTime         @default(now())
+
+  student           Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject           Subject          @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  academicSession   AcademicSession  @relation(fields: [academicSessionId], references: [id], onDelete: Restrict)
+  section           Section          @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+
+  @@unique([studentId, subjectId, academicSessionId])
+  @@index([subjectId, sectionId, academicSessionId, status])
+  @@map("enrollments")
+}
+
+model TimetableEntry {
+  id                Int             @id @default(autoincrement())
+  academicSessionId Int
+  sectionId         Int
+  subjectId         Int
+  facultyId         Int
+  dayOfWeek         DayOfWeek
+  startTime         String          @db.VarChar(8)
+  endTime           String          @db.VarChar(8)
+  room              String          @db.VarChar(60)
+  status            RecordStatus    @default(ACTIVE)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  academicSession   AcademicSession @relation(fields: [academicSessionId], references: [id], onDelete: Restrict)
+  section           Section         @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  subject           Subject         @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  faculty           Faculty         @relation(fields: [facultyId], references: [id], onDelete: Restrict)
+  classSessions     ClassSession[]
+
+  @@index([academicSessionId, sectionId, dayOfWeek])
+  @@index([academicSessionId, facultyId, dayOfWeek])
+  @@map("timetable_entries")
+}
+
+model ClassSession {
+  id                Int                @id @default(autoincrement())
+  academicSessionId Int
+  subjectId         Int
+  sectionId         Int
+  facultyId         Int
+  timetableEntryId  Int?
+  sessionDate       DateTime           @db.Date
+  startTime         String             @db.VarChar(8)
+  endTime           String             @db.VarChar(8)
+  topic             String?            @db.VarChar(200)
+  status            ClassSessionStatus @default(COMPLETED)
+  createdById       Int
+  createdAt         DateTime           @default(now())
+
+  academicSession   AcademicSession    @relation(fields: [academicSessionId], references: [id], onDelete: Restrict)
+  subject           Subject            @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  section           Section            @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  faculty           Faculty            @relation(fields: [facultyId], references: [id], onDelete: Restrict)
+  timetableEntry    TimetableEntry?    @relation(fields: [timetableEntryId], references: [id], onDelete: SetNull)
+  createdBy         User               @relation("SessionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  attendanceRecords AttendanceRecord[]
+
+  @@unique([subjectId, sectionId, sessionDate, startTime])
+  @@index([facultyId, sessionDate])
+  @@map("class_sessions")
+}
+
+model AttendanceRecord {
+  id               Int              @id @default(autoincrement())
+  classSessionId   Int
+  studentId        Int
+  status           AttendanceStatus
+  markedById       Int
+  markedAt         DateTime         @default(now())
+  updatedById      Int?
+  updatedAt        DateTime         @updatedAt
+  correctionReason String?          @db.VarChar(255)
+
+  classSession     ClassSession     @relation(fields: [classSessionId], references: [id], onDelete: Cascade)
+  student          Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  markedBy         User             @relation("AttendanceMarker", fields: [markedById], references: [id], onDelete: Restrict)
+  updatedBy        User?            @relation("AttendanceUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@unique([classSessionId, studentId])
+  @@index([studentId])
+  @@map("attendance_records")
+}
+
+model ExamSession {
+  id                   Int               @id @default(autoincrement())
+  academicSessionId    Int
+  title                String            @db.VarChar(180)
+  examType             ExamType          @default(REGULAR)
+  registrationOpensAt  DateTime          @db.Date
+  registrationClosesAt DateTime          @db.Date
+  minAttendancePercent Decimal           @default(75.00) @db.Decimal(5, 2)
+  status               ExamSessionStatus @default(DRAFT)
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  academicSession      AcademicSession   @relation(fields: [academicSessionId], references: [id], onDelete: Restrict)
+  examSubjects         ExamSubject[]
+  applications         ExamApplication[]
+  schedules            ExamSchedule[]
+  admitCards           AdmitCard[]
+  results              Result[]
+
+  @@index([academicSessionId, status])
+  @@map("exam_sessions")
+}
+
+model ExamSubject {
+  id            Int         @id @default(autoincrement())
+  examSessionId Int
+  programId     Int
+  semesterId    Int
+  subjectId     Int
+  maxMarks      Int         @default(100)
+  passingMarks  Int         @default(40)
+
+  examSession   ExamSession @relation(fields: [examSessionId], references: [id], onDelete: Cascade)
+  program       Program     @relation(fields: [programId], references: [id], onDelete: Restrict)
+  semester      Semester    @relation(fields: [semesterId], references: [id], onDelete: Restrict)
+  subject       Subject     @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+
+  @@unique([examSessionId, subjectId])
+  @@index([programId, semesterId])
+  @@map("exam_subjects")
+}
+
+model ExamApplication {
+  id                    Int                   @id @default(autoincrement())
+  examSessionId         Int
+  studentId             Int
+  declarationNote       String                @db.VarChar(500)
+  attendanceSnapshotPct Decimal               @db.Decimal(5, 2)
+  eligibilityMet        Boolean
+  status                ExamApplicationStatus @default(SUBMITTED)
+  rejectionReason       String?               @db.VarChar(300)
+  reviewedById          Int?
+  reviewedAt            DateTime?
+  submittedAt           DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  examSession           ExamSession           @relation(fields: [examSessionId], references: [id], onDelete: Cascade)
+  student               Student               @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  reviewedBy            User?                 @relation("ApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  admitCard             AdmitCard?
+
+  @@unique([examSessionId, studentId])
+  @@index([status, examSessionId])
+  @@map("exam_applications")
+}
+
+model ExamSchedule {
+  id            Int           @id @default(autoincrement())
+  examSessionId Int
+  subjectId     Int
+  examDate      DateTime      @db.Date
+  startTime     String        @db.VarChar(8)
+  endTime       String        @db.VarChar(8)
+  room          String        @db.VarChar(80)
+  status        PublishStatus @default(DRAFT)
+  publishedById Int?
+  publishedAt   DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  examSession   ExamSession   @relation(fields: [examSessionId], references: [id], onDelete: Cascade)
+  subject       Subject       @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  publishedBy   User?         @relation("SchedulePublisher", fields: [publishedById], references: [id], onDelete: SetNull)
+
+  @@unique([examSessionId, subjectId])
+  @@index([examDate, room])
+  @@map("exam_schedules")
+}
+
+model AdmitCard {
+  id                Int             @id @default(autoincrement())
+  examSessionId     Int
+  studentId         Int
+  examApplicationId Int             @unique
+  serialNumber      String          @unique @db.VarChar(60)
+  isDemo            Boolean         @default(true)
+  issuedAt          DateTime        @default(now())
+  issuedById        Int
+
+  examSession       ExamSession     @relation(fields: [examSessionId], references: [id], onDelete: Cascade)
+  student           Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  examApplication   ExamApplication @relation(fields: [examApplicationId], references: [id], onDelete: Cascade)
+  issuedBy          User            @relation("AdmitCardIssuer", fields: [issuedById], references: [id], onDelete: Restrict)
+
+  @@unique([examSessionId, studentId])
+  @@map("admit_cards")
+}
+
+model GradingRule {
+  id                Int              @id @default(autoincrement())
+  name              String           @db.VarChar(80)
+  minPercentage     Decimal          @db.Decimal(5, 2)
+  maxPercentage     Decimal          @db.Decimal(5, 2)
+  gradeLetter       String           @db.VarChar(8)
+  gradePoint        Decimal          @db.Decimal(4, 2)
+  isPassing         Boolean          @default(true)
+  academicSessionId Int?
+
+  academicSession   AcademicSession? @relation(fields: [academicSessionId], references: [id], onDelete: SetNull)
+
+  @@index([academicSessionId])
+  @@map("grading_rules")
+}
+
+model Result {
+  id               Int                   @id @default(autoincrement())
+  examSessionId    Int
+  studentId        Int
+  subjectId        Int
+  marksObtained    Decimal               @db.Decimal(5, 2)
+  maxMarks         Int
+  passingMarks     Int
+  gradeLetter      String                @db.VarChar(8)
+  gradePoint       Decimal               @db.Decimal(4, 2)
+  isPass           Boolean
+  status           ResultStatus          @default(DRAFT)
+  enteredById      Int
+  verifiedById     Int?
+  verifiedAt       DateTime?
+  publishedById    Int?
+  publishedAt      DateTime?
+  correctionReason String?               @db.VarChar(300)
+  updatedAt        DateTime              @updatedAt
+
+  examSession      ExamSession           @relation(fields: [examSessionId], references: [id], onDelete: Cascade)
+  student          Student               @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject          Subject               @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  enteredBy        User                  @relation("ResultEnterer", fields: [enteredById], references: [id], onDelete: Restrict)
+  verifiedBy       User?                 @relation("ResultVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  publishedBy      User?                 @relation("ResultPublisher", fields: [publishedById], references: [id], onDelete: SetNull)
+  corrections      ResultCorrectionLog[]
+
+  @@unique([examSessionId, studentId, subjectId])
+  @@index([studentId, status])
+  @@map("results")
+}
+
+model ResultCorrectionLog {
+  id            Int      @id @default(autoincrement())
+  resultId      Int
+  previousMarks Decimal  @db.Decimal(5, 2)
+  newMarks      Decimal  @db.Decimal(5, 2)
+  reason        String   @db.VarChar(300)
+  correctedById Int
+  createdAt     DateTime @default(now())
+
+  result        Result   @relation(fields: [resultId], references: [id], onDelete: Cascade)
+  correctedBy   User     @relation(fields: [correctedById], references: [id], onDelete: Restrict)
+
+  @@index([resultId])
+  @@map("result_correction_logs")
+}
+
+model Notice {
+  id             Int            @id @default(autoincrement())
+  title          String         @db.VarChar(200)
+  body           String         @db.Text
+  targetAudience NoticeAudience @default(ALL)
+  departmentId   Int?
+  subjectId      Int?
+  sectionId      Int?
+  authorId       Int
+  status         NoticeStatus   @default(PUBLISHED)
+  publishedAt    DateTime?
+  expiresAt      DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  department     Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  subject        Subject?       @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  section        Section?       @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  author         User           @relation("NoticeAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([status, targetAudience, publishedAt])
+  @@map("notices")
+}
+
+model SystemConfig {
+  key         String   @id @db.VarChar(100)
+  value       String   @db.VarChar(500)
+  description String?  @db.VarChar(255)
+  updatedById Int?
+  updatedAt   DateTime @updatedAt
+
+  @@map("system_configs")
+}
+
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  actorId    Int?
+  actorRole  String?  @db.VarChar(50)
+  action     String   @db.VarChar(100)
+  entityType String   @db.VarChar(80)
+  entityId   String?  @db.VarChar(80)
+  detailsJson Json?
+  ipAddress  String?  @db.VarChar(64)
+  createdAt  DateTime @default(now())
+
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
