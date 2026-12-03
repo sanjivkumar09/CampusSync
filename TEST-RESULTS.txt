@@ -1,0 +1,100 @@
+
+> campussync@1.0.0 test
+> node --test test.mjs
+
+TAP version 13
+# (node:520) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: protected API rejects anonymous request
+ok 1 - protected API rejects anonymous request
+  ---
+  duration_ms: 28.555598
+  type: 'test'
+  ...
+# Subtest: invalid login rejected
+ok 2 - invalid login rejected
+  ---
+  duration_ms: 47.758337
+  type: 'test'
+  ...
+# Subtest: all demo roles authenticate
+ok 3 - all demo roles authenticate
+  ---
+  duration_ms: 189.766559
+  type: 'test'
+  ...
+# Subtest: student data scoped to own enrollments and no directory
+ok 4 - student data scoped to own enrollments and no directory
+  ---
+  duration_ms: 5.304445
+  type: 'test'
+  ...
+# Subtest: student cannot create account or attendance or publish results
+ok 5 - student cannot create account or attendance or publish results
+  ---
+  duration_ms: 7.109293
+  type: 'test'
+  ...
+# Subtest: admin creates faculty, course, enrollment
+ok 6 - admin creates faculty, course, enrollment
+  ---
+  duration_ms: 44.819824
+  type: 'test'
+  ...
+# Subtest: faculty cannot access unassigned course attendance
+ok 7 - faculty cannot access unassigned course attendance
+  ---
+  duration_ms: 2.633805
+  type: 'test'
+  ...
+# Subtest: attendance upsert avoids duplicates and validates dates
+ok 8 - attendance upsert avoids duplicates and validates dates
+  ---
+  duration_ms: 5.507912
+  type: 'test'
+  ...
+# Subtest: faculty notice scoped to course
+ok 9 - faculty notice scoped to course
+  ---
+  duration_ms: 5.814112
+  type: 'test'
+  ...
+# Subtest: exam application validation, duplicate prevention and approval
+ok 10 - exam application validation, duplicate prevention and approval
+  ---
+  duration_ms: 6.993378
+  type: 'test'
+  ...
+# Subtest: schedule hidden until publication
+ok 11 - schedule hidden until publication
+  ---
+  duration_ms: 3.873281
+  type: 'test'
+  ...
+# Subtest: draft results private, published results scoped and locked
+ok 12 - draft results private, published results scoped and locked
+  ---
+  duration_ms: 7.016002
+  type: 'test'
+  ...
+# Subtest: web assets served
+ok 13 - web assets served
+  ---
+  duration_ms: 3.973451
+  type: 'test'
+  ...
+# Subtest: logout invalidates session
+ok 14 - logout invalidates session
+  ---
+  duration_ms: 1.784607
+  type: 'test'
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 668.855427
