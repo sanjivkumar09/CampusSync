@@ -8,6 +8,10 @@ interface AdminSummary {
   counts: {
     activeStudents: number;
     activeFaculty: number;
+    activeDepartments: number;
+    activePrograms: number;
+    activeSessions: number;
+    activeSections: number;
     activeSubjects: number;
     pendingExamApps: number;
     openExams: number;
@@ -35,28 +39,74 @@ export function AdminOverviewPage() {
     return <ErrorState message={error instanceof Error ? error.message : 'Unable to load summary'} onRetry={() => refetch()} />;
   }
 
+  const { counts } = data;
   const tiles = [
-    { label: 'Active Students', value: data.counts.activeStudents, to: '/admin/students', hint: 'Enrolled cohorts' },
-    { label: 'Active Faculty', value: data.counts.activeFaculty, to: '/admin/faculty', hint: 'Teaching staff' },
-    { label: 'Active Subjects', value: data.counts.activeSubjects, to: '/admin/academics', hint: 'Curriculum catalogue' },
-    { label: 'Pending Exam Applications', value: data.counts.pendingExamApps, to: '/admin/examinations', hint: 'Awaiting review' },
-    { label: 'Open Exam Sessions', value: data.counts.openExams, to: '/admin/examinations', hint: 'Active windows' },
-    { label: 'Unpublished Results', value: data.counts.unpublishedResults, to: '/admin/results', hint: 'Draft or verified' },
+    { label: 'Total Students', value: counts.activeStudents, to: '/admin/students', hint: 'Active enrolled students' },
+    { label: 'Total Faculty', value: counts.activeFaculty, to: '/admin/faculty', hint: 'Active teaching staff' },
+    { label: 'Academic Programs', value: counts.activePrograms, to: '/admin/academics?tab=programs', hint: 'Configured degree programs' },
+    { label: 'Active Examinations', value: counts.openExams, to: '/admin/examinations', hint: 'Open examination windows' },
+    { label: 'Pending Applications', value: counts.pendingExamApps, to: '/admin/examinations', hint: 'Awaiting controller review' },
+    { label: 'Active Subjects', value: counts.activeSubjects, to: '/admin/academics?tab=subjects', hint: 'Curriculum catalogue' },
   ];
 
+  const setupActions = [
+    {
+      done: counts.activeSessions > 0 && !!data.currentSession,
+      emptyText: 'No academic session configured',
+      cta: 'Create Academic Session',
+      to: '/admin/academics?tab=sessions',
+    },
+    {
+      done: counts.activeDepartments > 0,
+      emptyText: 'No departments configured',
+      cta: 'Create Department',
+      to: '/admin/academics?tab=departments',
+    },
+    {
+      done: counts.activePrograms > 0,
+      emptyText: 'No academic programs configured',
+      cta: 'Create Program',
+      to: '/admin/academics?tab=programs',
+    },
+    {
+      done: counts.activeSections > 0,
+      emptyText: 'No class sections configured',
+      cta: 'Create Section',
+      to: '/admin/academics?tab=sections',
+    },
+    {
+      done: counts.activeFaculty > 0,
+      emptyText: 'No faculty registered',
+      cta: 'Add Faculty',
+      to: '/admin/faculty',
+    },
+    {
+      done: counts.activeStudents > 0,
+      emptyText: 'No students registered',
+      cta: 'Add Student',
+      to: '/admin/students',
+    },
+    {
+      done: counts.openExams > 0,
+      emptyText: 'No examinations scheduled',
+      cta: 'Create Examination',
+      to: '/admin/examinations',
+    },
+  ].filter((item) => !item.done);
+
   return (
-    <div>
+    <div className="space-y-6">
       <PageHeader
         title="Institutional Operations Overview"
         subtitle={
           data.currentSession
             ? `Active Session: ${data.currentSession.name} (${data.currentSession.code})`
-            : 'University Administration & Examination Control'
+            : 'No active academic session configured yet'
         }
         breadcrumbs={[{ label: 'Administration' }, { label: 'Overview' }]}
       />
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {tiles.map((t) => (
           <Link
             key={t.label}
@@ -69,6 +119,27 @@ export function AdminOverviewPage() {
           </Link>
         ))}
       </div>
+
+      {setupActions.length > 0 && (
+        <Panel
+          title="Institutional Setup Checklist"
+          subtitle="Complete the foundational academic setup below to onboard cohorts, timetables, attendance, and examinations."
+        >
+          <div className="divide-y divide-border">
+            {setupActions.map((item) => (
+              <div key={item.cta} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
+                <span className="text-sm text-ink">{item.emptyText}</span>
+                <Link
+                  to={item.to}
+                  className="rounded border border-action/30 bg-action-soft px-3 py-1 text-xs font-medium text-action hover:border-action"
+                >
+                  {item.cta}
+                </Link>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
 
       <Panel
         title="Recent System Audit Activity"

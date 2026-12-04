@@ -3,7 +3,6 @@ import { Download } from 'lucide-react';
 import { StatusBadge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { ErrorState, LoadingState, PageHeader, Panel, useToast } from '../../components/ui/States';
-import { useAuth } from '../../hooks/useAuth';
 import { apiFetch, downloadFile } from '../../services/api';
 
 interface StudentResultsResponse {
@@ -28,7 +27,6 @@ interface StudentResultsResponse {
 }
 
 export function StudentResultsPage() {
-  const { user } = useAuth();
   const { notify } = useToast();
 
   const { data, isLoading, error, refetch } = useQuery({
@@ -63,12 +61,6 @@ export function StudentResultsPage() {
           )
         }
       />
-
-      {user?.demoMode && (
-        <div className="mb-4 rounded border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-900">
-          Academic Demonstration Mode: Published mark statements and PDF transcripts are synthetic demonstration records.
-        </div>
-      )}
 
       {data.sessions.length === 0 ? (
         <Panel title="Published Results">

@@ -7,7 +7,7 @@ import { AuthUser } from '../types/api';
 interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<AuthUser>;
+  login: (identifier: string, password: string) => Promise<AuthUser>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
   hasRole: (...roles: string[]) => boolean;
@@ -95,13 +95,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const user = data?.user ?? null;
 
-  const login = async (email: string, password: string): Promise<AuthUser> => {
+  const login = async (identifier: string, password: string): Promise<AuthUser> => {
     await queryClient.cancelQueries({ queryKey: ['auth', 'me'] });
     // Clear any cached queries from a prior account before signing in
     queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth' });
     const res = await apiFetch<MeResponse>('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ identifier, password }),
     });
     await queryClient.cancelQueries({ queryKey: ['auth', 'me'] });
     setCsrfToken(res.csrfToken);

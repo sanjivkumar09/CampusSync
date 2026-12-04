@@ -111,6 +111,7 @@ enum NoticeStatus {
 
 model User {
   id                 Int                  @id @default(autoincrement())
+  username           String               @unique @db.VarChar(80)
   email              String               @unique @db.VarChar(191)
   passwordHash       String               @db.VarChar(255)
   fullName           String               @db.VarChar(150)

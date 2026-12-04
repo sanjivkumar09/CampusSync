@@ -3,12 +3,15 @@ import {
   changePasswordSchema,
   computeGrade,
   computeWeightedGpa,
+  deriveUsername,
   getKolkataAgeDays,
   getKolkataDateString,
   isoDateSchema,
   loginSchema,
   timeStringSchema,
+  usernameSchema,
 } from '@campussync/shared';
+import { validateProductionEnv } from '../../apps/api/src/config/env.js';
 import { hashPassword, verifyPassword } from '../../apps/api/src/utils/password.js';
 
 const DEFAULT_RULES = [
@@ -54,9 +57,14 @@ describe('Shared domain validators and grading calculations', () => {
     expect(timeStringSchema.safeParse('25:00').success).toBe(false);
   });
 
-  it('validates login and password complexity rules', () => {
-    expect(loginSchema.safeParse({ email: 'student@demo.test', password: 'secret' }).success).toBe(true);
-    expect(loginSchema.safeParse({ email: 'not-an-email', password: 'secret' }).success).toBe(false);
+  it('validates unified identifier login, username rules, and password complexity', () => {
+    expect(loginSchema.safeParse({ identifier: 'admin', password: 'secret' }).success).toBe(true);
+    expect(loginSchema.safeParse({ identifier: 'user@university.edu', password: 'secret' }).success).toBe(true);
+    expect(loginSchema.safeParse({ identifier: '', password: 'secret' }).success).toBe(false);
+    expect(usernameSchema.safeParse('admin').success).toBe(true);
+    expect(usernameSchema.safeParse('ab').success).toBe(false);
+    expect(usernameSchema.safeParse('invalid space').success).toBe(false);
+    expect(deriveUsername('CS-2026-0001')).toBe('cs-2026-0001');
     expect(changePasswordSchema.safeParse({ currentPassword: 'old', newPassword: 'short' }).success).toBe(false);
     expect(
       changePasswordSchema.safeParse({ currentPassword: 'old', newPassword: 'ValidPassword123' }).success,
@@ -64,10 +72,34 @@ describe('Shared domain validators and grading calculations', () => {
   });
 
   it('hashes and verifies scrypt passwords using salt:hash format', () => {
-    const hashed = hashPassword('CampusDemo123!');
+    const hashed = hashPassword('StrongPass123!');
     expect(hashed.split(':')).toHaveLength(2);
-    expect(verifyPassword('CampusDemo123!', hashed)).toBe(true);
+    expect(verifyPassword('StrongPass123!', hashed)).toBe(true);
     expect(verifyPassword('WrongPassword', hashed)).toBe(false);
+  });
+
+  it('rejects weak bootstrap passwords and local bootstrap overrides in public production env', () => {
+    const baseProd = {
+      NODE_ENV: 'production' as const,
+      HOST: '0.0.0.0',
+      PORT: 4000,
+      CORS_ORIGIN: 'https://erp.university.edu',
+      SERVE_STATIC_WEB: true,
+      TRUST_PROXY: '1',
+      DATABASE_URL: 'mysql://u:p@localhost:3306/campussync',
+      SESSION_SECRET: 'cryptographic_random_production_secret_64_chars_long_123456',
+      SESSION_TTL_HOURS: 8,
+      COOKIE_SECURE: true,
+      LOCAL_BOOTSTRAP_ADMIN_ENABLED: false,
+    };
+
+    expect(() => validateProductionEnv(baseProd)).not.toThrow();
+    expect(() =>
+      validateProductionEnv({ ...baseProd, LOCAL_BOOTSTRAP_ADMIN_ENABLED: true }),
+    ).toThrow(/LOCAL_BOOTSTRAP_ADMIN_ENABLED/);
+    expect(() =>
+      validateProductionEnv({ ...baseProd, BOOTSTRAP_ADMIN_PASSWORD: '1234' }),
+    ).toThrow(/Weak BOOTSTRAP_ADMIN_PASSWORD/);
   });
 
   it('computes Asia/Kolkata institutional calendar dates deterministically', () => {

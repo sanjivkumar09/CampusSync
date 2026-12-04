@@ -1,5 +1,13 @@
 # CampusSync — User Guide
 
+## Initial Clean Installation Setup Sequence
+1. Sign in as the bootstrapped administrator (`admin` username) and complete mandatory initial password change at `/account/security`.
+2. Review institutional policies and grading brackets under `/admin/settings`.
+3. Open `/admin/academics` and configure in order: **Academic Session** (mark current active) -> **Department** -> **Degree Program** (auto-creates semesters) -> **Class Sections** -> **Subjects**.
+4. Register **Faculty Members** (`/admin/faculty`) and assign them to subjects/sections.
+5. Register **Students** (`/admin/students`) into programs/semesters/sections and configure **Timetables** (`/admin/timetables`).
+6. Record classroom **Attendance** (`/faculty/attendance`), configure **Examinations** (`/admin/examinations`), review candidate applications, publish schedules, issue admit cards, and enter/verify/publish **Results** (`/admin/results`).
+
 ## Student Portal
 - **Overview:** View current program/semester, today's classes, course-wise attendance rates, upcoming published exams, and announcements.
 - **My Courses & Timetable:** Inspect enrolled subjects, credits, and switch between Week and Day timetable views.

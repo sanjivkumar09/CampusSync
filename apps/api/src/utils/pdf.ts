@@ -16,18 +16,18 @@ export function drawInstitutionalHeader(
   doc: PDFKit.PDFDocument,
   institutionName: string,
   documentTitle: string,
-  isDemo: boolean,
+  isUnofficialTest: boolean,
 ): number {
   doc.rect(42, 36, 511, 68).fill('#142538');
   doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(15).text(institutionName, 56, 47, { width: 483 });
   doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#CBD5E1').text(documentTitle, 56, 69);
 
-  if (isDemo) {
+  if (isUnofficialTest) {
     doc
       .fillColor('#FDE68A')
       .font('Helvetica-Bold')
       .fontSize(8)
-      .text('ACADEMIC DEMONSTRATION · UNOFFICIAL DOCUMENT · SYNTHETIC DATA ONLY', 56, 86);
+      .text('TEST ENVIRONMENT · UNOFFICIAL DOCUMENT · NOT VALID AS AN OFFICIAL CREDENTIAL', 56, 86);
   }
 
   doc.fillColor('#182230');
@@ -62,7 +62,7 @@ export function drawMetadataBox(
   return y + boxHeight + 16;
 }
 
-export function drawDemoFooter(doc: PDFKit.PDFDocument, isDemo: boolean): void {
+export function drawDemoFooter(doc: PDFKit.PDFDocument, isUnofficialTest: boolean): void {
   const range = doc.bufferedPageRange();
   for (let i = 0; i < range.count; i++) {
     doc.switchToPage(i);
@@ -72,8 +72,8 @@ export function drawDemoFooter(doc: PDFKit.PDFDocument, isDemo: boolean): void {
       .fontSize(7.5)
       .fillColor('#667085')
       .text(
-        isDemo
-          ? 'CampusSync Demonstration Copy — Not valid as an official university credential.'
+        isUnofficialTest
+          ? 'CampusSync Automated Test Copy — Not valid as an official university credential.'
           : 'Generated electronically by CampusSync Institutional ERP.',
         42,
         790,

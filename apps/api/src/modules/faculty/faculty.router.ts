@@ -1,7 +1,7 @@
 import { DayOfWeek, FacultyStatus, Prisma } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
-import { getKolkataDateString, getKolkataWeekdayCode, PERMISSIONS, ROLES } from '@campussync/shared';
+import { deriveUsername, getKolkataDateString, getKolkataWeekdayCode, PERMISSIONS, ROLES, usernameSchema } from '@campussync/shared';
 import { prisma } from '../../config/prisma.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { recordAudit } from '../../utils/audit.js';
@@ -267,6 +267,7 @@ facultyRouter.post(
   asyncHandler(async (req, res) => {
     const body = parseBody(
       z.object({
+        username: usernameSchema.optional(),
         email: z.string().trim().email(),
         fullName: z.string().trim().min(2).max(150),
         phone: z.string().trim().max(30).optional(),
@@ -284,6 +285,7 @@ facultyRouter.post(
     const faculty = await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
+          username: body.username ?? deriveUsername(body.employeeCode),
           email: body.email.toLowerCase(),
           fullName: body.fullName,
           phone: body.phone ?? null,

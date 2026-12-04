@@ -1,12 +1,31 @@
 import { spawn } from 'node:child_process';
 
-const port = process.env.PORT || '4000';
+const port = process.env.PORT || '4010';
 const baseUrl = process.env.E2E_BASE_URL || `http://127.0.0.1:${port}`;
+
+// Seed isolated test database (campussync_test) via tsx before starting isolated test server
+const seedRes = await new Promise((resolve) => {
+  const child = spawn(
+    process.platform === 'win32' ? 'npx.cmd' : 'npx',
+    ['tsx', 'tests/fixtures/run-e2e-seed.ts'],
+    {
+      stdio: 'inherit',
+      shell: process.platform === 'win32',
+      env: { ...process.env, NODE_ENV: 'test' },
+    },
+  );
+  child.on('exit', (code) => resolve(code ?? 1));
+});
+
+if (seedRes !== 0) {
+  process.exit(Number(seedRes) || 1);
+}
 
 const server = spawn(process.execPath, ['apps/api/dist/index.js'], {
   stdio: 'inherit',
   env: {
     ...process.env,
+    NODE_ENV: 'test',
     HOST: '127.0.0.1',
     PORT: port,
     SERVE_STATIC_WEB: 'true',
@@ -35,7 +54,7 @@ try {
     const child = spawn(playwrightBin, ['playwright', 'test', '--reporter=list'], {
       stdio: 'inherit',
       shell: process.platform === 'win32',
-      env: { ...process.env, E2E_BASE_URL: baseUrl },
+      env: { ...process.env, NODE_ENV: 'test', E2E_BASE_URL: baseUrl },
     });
     child.on('exit', (code) => resolve(code ?? 1));
   });

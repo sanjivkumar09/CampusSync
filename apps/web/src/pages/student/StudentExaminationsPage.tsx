@@ -5,7 +5,6 @@ import { StatusBadge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { FieldWrapper, selectClassName, textareaClassName } from '../../components/ui/FormField';
 import { ErrorState, LoadingState, PageHeader, Panel, useToast } from '../../components/ui/States';
-import { useAuth } from '../../hooks/useAuth';
 import { apiFetch, downloadFile } from '../../services/api';
 
 interface ExamSessionRow {
@@ -54,7 +53,6 @@ interface AdmitCardRow {
 }
 
 export function StudentExaminationsPage() {
-  const { user } = useAuth();
   const { notify } = useToast();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<'register' | 'applications' | 'timetable' | 'admit'>('register');
@@ -308,11 +306,6 @@ export function StudentExaminationsPage() {
             <div className="grid gap-4 md:grid-cols-2">
               {admitCards.map((card) => (
                 <div key={card.id} className="rounded-md border border-border bg-subtle p-4">
-                  {(card.isDemo || user?.demoMode) && (
-                    <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-amber-800">
-                      Academic Demonstration · Unofficial Document
-                    </div>
-                  )}
                   <div className="font-semibold text-ink">{card.examSession.title}</div>
                   <div className="mt-1 text-xs text-muted">
                     Serial: <span className="font-mono text-ink">{card.serialNumber}</span> · Issued{' '}

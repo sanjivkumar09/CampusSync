@@ -440,12 +440,13 @@ resultsRouter.get(
     const totalCredits = items.reduce((sum, r) => sum + r.subject.credits, 0);
     const allPassed = items.every((r) => r.isPass);
 
+    const isUnofficialTest = env.NODE_ENV === 'test';
     const pdf = await buildPdfBuffer((doc) => {
       let y = drawInstitutionalHeader(
         doc,
         instCfg?.value ?? 'CampusSync University',
         'STATEMENT OF MARKS & GRADE REPORT',
-        env.DEMO_MODE,
+        isUnofficialTest,
       );
 
       doc.font('Helvetica-Bold').fontSize(12).fillColor('#142538').text(exam.title, 42, y);
@@ -521,7 +522,7 @@ resultsRouter.get(
         .fillColor('#667085')
         .text('Grading Scale (10-Point): O (90–100%, 10), A+ (80–89%, 9), A (70–79%, 8), B+ (60–69%, 7), B (50–59%, 6), C (45–49%, 5), P (40–44%, 4), F (<40%, 0).', 42, y);
 
-      drawDemoFooter(doc, env.DEMO_MODE);
+      drawDemoFooter(doc, isUnofficialTest);
     });
 
     res.setHeader('Content-Type', 'application/pdf');

@@ -614,7 +614,7 @@ examinationsRouter.post(
           studentId: app.studentId,
           examApplicationId: app.id,
           serialNumber,
-          isDemo: env.DEMO_MODE,
+          isDemo: env.NODE_ENV === 'test',
           issuedById: req.auth!.userId,
         },
       });
@@ -690,9 +690,9 @@ examinationsRouter.get(
     const instCfg = await prisma.systemConfig.findUnique({ where: { key: 'institution_name' } });
     const instName = instCfg?.value ?? 'CampusSync University';
 
-    const isDemo = card.isDemo || env.DEMO_MODE;
+    const isUnofficialTest = card.isDemo || env.NODE_ENV === 'test';
     const pdf = await buildPdfBuffer((doc) => {
-      let y = drawInstitutionalHeader(doc, instName, 'EXAMINATION ADMIT CARD', isDemo);
+      let y = drawInstitutionalHeader(doc, instName, 'EXAMINATION ADMIT CARD', isUnofficialTest);
 
       doc.font('Helvetica-Bold').fontSize(12).fillColor('#142538').text(card.examSession.title, 42, y);
       y += 20;
@@ -775,7 +775,7 @@ examinationsRouter.get(
       doc.moveTo(380, sigY).lineTo(553, sigY).lineWidth(0.75).stroke('#94A3B8');
       doc.text('Controller of Examinations', 380, sigY + 5, { width: 173, align: 'right' });
 
-      drawDemoFooter(doc, isDemo);
+      drawDemoFooter(doc, isUnofficialTest);
     });
 
     res.setHeader('Content-Type', 'application/pdf');

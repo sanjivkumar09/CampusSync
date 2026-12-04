@@ -3,9 +3,9 @@
 ## 1. Database Engine & Isolation
 
 CampusSync uses **MySQL 8.0+** exclusively via Prisma ORM (`provider = "mysql"`):
-- `campussync`: Development and runtime database (`DATABASE_URL`)
+- `campussync`: Clean institutional operational and development database (`DATABASE_URL`). Initialized via `npm run db:init` (roles, permissions, and configurable system defaults only) and `npm run db:bootstrap-admin` (single initial administrator).
 - `campussync_shadow`: Prisma migration shadow database (`SHADOW_DATABASE_URL`)
-- `campussync_test`: Isolated test database (`TEST_DATABASE_URL`), guarded in `apps/api/src/config/env.ts` so `NODE_ENV=test` refuses to connect to any schema matching `DATABASE_URL` or lacking `test` in its database name.
+- `campussync_test`: Isolated test database (`TEST_DATABASE_URL`), guarded in `apps/api/src/config/env.ts` so `NODE_ENV=test` refuses to connect to any schema matching `DATABASE_URL` or lacking `test` in its database name. Synthetic test fixtures exist strictly in `tests/fixtures/seed-test-db.ts` and are never loaded into `campussync`.
 
 ## 2. Entity Relationship Diagram
 

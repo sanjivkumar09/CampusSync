@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ColumnDef } from '@tanstack/react-table';
 import { Download, Plus, Upload } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { StatusBadge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { DataTable } from '../../components/ui/DataTable';
@@ -48,6 +49,7 @@ export function AdminStudentsPage() {
   // Create student form state
   const [formState, setFormState] = useState({
     fullName: '',
+    username: '',
     email: '',
     enrollmentNumber: '',
     password: '',
@@ -62,7 +64,7 @@ export function AdminStudentsPage() {
 
   // CSV Import state
   const [csvText, setCsvText] = useState(
-    'enrollmentNumber,fullName,email,programCode,semesterNumber,sectionName,batchYear,phone\nCS-2026-9001,Riya Deshpande,riya.9001@demo.test,BCA,3,Section A,2025,+91-90000-11111',
+    'enrollmentNumber,fullName,email,programCode,semesterNumber,sectionName,batchYear,phone\nCS-2026-9001,Riya Deshpande,student.9001@university.edu,BCA,3,Section A,2025,+91-90000-11111',
   );
   const [importPreview, setImportPreview] = useState<{
     validCount: number;
@@ -165,6 +167,7 @@ export function AdminStudentsPage() {
         method: 'POST',
         body: JSON.stringify({
           fullName: formState.fullName,
+          username: formState.username.trim() || undefined,
           email: formState.email,
           enrollmentNumber: formState.enrollmentNumber,
           password: formState.password,
@@ -180,6 +183,7 @@ export function AdminStudentsPage() {
       setCreateOpen(false);
       setFormState({
         fullName: '',
+        username: '',
         email: '',
         enrollmentNumber: '',
         password: '',
@@ -394,6 +398,20 @@ export function AdminStudentsPage() {
 
       {/* Create Student Modal */}
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create Student Record" maxWidth="lg">
+        {!refs || refs.departments.length === 0 || refs.programs.length === 0 || refs.sections.length === 0 ? (
+          <div className="space-y-3 text-sm text-muted">
+            <p>
+              Creating a student record requires an academic session, department, degree program, and class section.
+            </p>
+            <Link
+              to="/admin/academics"
+              onClick={() => setCreateOpen(false)}
+              className="inline-block rounded border border-action/30 bg-action-soft px-3 py-1.5 text-xs font-medium text-action hover:border-action"
+            >
+              Open Academic Setup
+            </Link>
+          </div>
+        ) : (
         <form onSubmit={handleCreateStudent} className="grid gap-3 sm:grid-cols-2">
           <FieldWrapper label="Full Name" required>
             <input
@@ -401,6 +419,14 @@ export function AdminStudentsPage() {
               value={formState.fullName}
               onChange={(e) => setFormState((s) => ({ ...s, fullName: e.target.value }))}
               required
+            />
+          </FieldWrapper>
+          <FieldWrapper label="Username" hint="Optional; derived from enrollment number if blank.">
+            <input
+              className={inputClassName}
+              value={formState.username}
+              onChange={(e) => setFormState((s) => ({ ...s, username: e.target.value }))}
+              placeholder="e.g., cs-2026-0100"
             />
           </FieldWrapper>
           <FieldWrapper label="Institutional Email" required>
@@ -518,6 +544,7 @@ export function AdminStudentsPage() {
             </Button>
           </div>
         </form>
+        )}
       </Modal>
 
       {/* CSV Import Modal */}

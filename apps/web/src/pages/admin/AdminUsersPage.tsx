@@ -12,6 +12,7 @@ import { PaginatedResponse } from '../../types/api';
 
 interface UserRow {
   id: number;
+  username: string;
   email: string;
   fullName: string;
   status: string;
@@ -35,7 +36,7 @@ export function AdminUsersPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [recoveryInfo, setRecoveryInfo] = useState<{ email: string; token: string; expiresAt: string } | null>(null);
   const [confirmToggleUser, setConfirmToggleUser] = useState<UserRow | null>(null);
-  const [form, setForm] = useState({ fullName: '', email: '', password: '', roleCode: 'EXAM_CELL' });
+  const [form, setForm] = useState({ fullName: '', username: '', email: '', password: '', roleCode: 'EXAM_CELL' });
 
   const usersQuery = useQuery({
     queryKey: ['admin', 'users', page, search],
@@ -57,6 +58,7 @@ export function AdminUsersPage() {
         method: 'POST',
         body: JSON.stringify({
           fullName: form.fullName,
+          username: form.username.trim() || undefined,
           email: form.email,
           password: form.password,
           roleCodes: [form.roleCode],
@@ -64,7 +66,7 @@ export function AdminUsersPage() {
       });
       notify('Administrative user account created.', 'success');
       setCreateOpen(false);
-      setForm({ fullName: '', email: '', password: '', roleCode: 'EXAM_CELL' });
+      setForm({ fullName: '', username: '', email: '', password: '', roleCode: 'EXAM_CELL' });
       await queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
     } catch (err) {
       notify((err as Error).message, 'error');
@@ -100,7 +102,9 @@ export function AdminUsersPage() {
       cell: ({ row }) => (
         <div>
           <div className="font-medium">{row.original.fullName}</div>
-          <div className="text-xs text-muted">{row.original.email}</div>
+          <div className="text-xs text-muted">
+            <span className="font-mono">@{row.original.username}</span> · {row.original.email}
+          </div>
         </div>
       ),
     },
@@ -137,7 +141,7 @@ export function AdminUsersPage() {
       <Panel>
         <input
           aria-label="Search users"
-          placeholder="Search by name or email..."
+          placeholder="Search by name, username, or email..."
           className={`${inputClassName} max-w-md`}
           value={search}
           onChange={(e) => {
@@ -187,6 +191,9 @@ export function AdminUsersPage() {
         <form onSubmit={handleCreate} className="space-y-3">
           <FieldWrapper label="Full Name" required>
             <input className={inputClassName} value={form.fullName} onChange={(e) => setForm((s) => ({ ...s, fullName: e.target.value }))} required />
+          </FieldWrapper>
+          <FieldWrapper label="Username" hint="Optional; derived from email prefix if left blank.">
+            <input className={inputClassName} value={form.username} onChange={(e) => setForm((s) => ({ ...s, username: e.target.value }))} placeholder="e.g., examcell" />
           </FieldWrapper>
           <FieldWrapper label="Email" required>
             <input type="email" className={inputClassName} value={form.email} onChange={(e) => setForm((s) => ({ ...s, email: e.target.value }))} required />

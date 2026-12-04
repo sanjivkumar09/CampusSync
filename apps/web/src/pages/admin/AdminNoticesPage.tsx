@@ -87,26 +87,30 @@ export function AdminNoticesPage() {
         </Panel>
 
         <Panel title="Announcements Registry" className="lg:col-span-8">
-          <div className="divide-y divide-border">
-            {(data?.items ?? []).map((n) => (
-              <article key={n.id} className="py-3 first:pt-0 last:pb-0">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="font-semibold text-ink">{n.title}</div>
-                  <div className="flex items-center gap-2">
-                    <StatusBadge status={n.targetAudience} />
-                    <StatusBadge status={n.status} />
-                    {n.status === 'DRAFT' && (
-                      <Button size="sm" onClick={() => setNoticeStatus(n.id, 'PUBLISHED')}>Publish</Button>
-                    )}
-                    {n.status !== 'ARCHIVED' && (
-                      <Button size="sm" variant="secondary" onClick={() => setNoticeStatus(n.id, 'ARCHIVED')}>Archive</Button>
-                    )}
+          {(data?.items ?? []).length === 0 ? (
+            <p className="text-sm text-muted">No institutional announcements published yet.</p>
+          ) : (
+            <div className="divide-y divide-border">
+              {(data?.items ?? []).map((n) => (
+                <article key={n.id} className="py-3 first:pt-0 last:pb-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-semibold text-ink">{n.title}</div>
+                    <div className="flex items-center gap-2">
+                      <StatusBadge status={n.targetAudience} />
+                      <StatusBadge status={n.status} />
+                      {n.status === 'DRAFT' && (
+                        <Button size="sm" onClick={() => setNoticeStatus(n.id, 'PUBLISHED')}>Publish</Button>
+                      )}
+                      {n.status !== 'ARCHIVED' && (
+                        <Button size="sm" variant="secondary" onClick={() => setNoticeStatus(n.id, 'ARCHIVED')}>Archive</Button>
+                      )}
+                    </div>
                   </div>
-                </div>
-                <p className="mt-1 text-sm text-muted">{n.body}</p>
-              </article>
-            ))}
-          </div>
+                  <p className="mt-1 text-sm text-muted">{n.body}</p>
+                </article>
+              ))}
+            </div>
+          )}
         </Panel>
       </div>
     </div>

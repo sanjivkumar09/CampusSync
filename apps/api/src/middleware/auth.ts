@@ -1,5 +1,4 @@
 import { NextFunction, Request, Response } from 'express';
-import { env } from '../config/env.js';
 import { prisma } from '../config/prisma.js';
 import { AppError, Errors } from '../utils/errors.js';
 import { sha256Hex } from '../utils/password.js';
@@ -8,6 +7,7 @@ export const SESSION_COOKIE_NAME = 'campussync_sid';
 
 export interface AuthContext {
   userId: number;
+  username: string;
   email: string;
   fullName: string;
   mustChangePassword: boolean;
@@ -64,10 +64,6 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
       throw Errors.forbidden('Your account is currently inactive. Contact the university administrator.');
     }
 
-    if (!env.DEMO_MODE && session.user.email.toLowerCase().endsWith('@demo.test')) {
-      throw Errors.forbidden('Demonstration accounts are disabled in institutional production mode.');
-    }
-
     const roles = session.user.roles.map((ur) => ur.role.code);
     const permSet = new Set<string>();
     for (const ur of session.user.roles) {
@@ -78,6 +74,7 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
 
     req.auth = {
       userId: session.user.id,
+      username: session.user.username,
       email: session.user.email,
       fullName: session.user.fullName,
       mustChangePassword: session.user.mustChangePassword,

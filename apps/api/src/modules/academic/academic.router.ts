@@ -722,6 +722,10 @@ academicRouter.get(
     const [
       activeStudents,
       activeFaculty,
+      activeDepartments,
+      activePrograms,
+      activeSessions,
+      activeSections,
       activeSubjects,
       pendingExamApps,
       openExams,
@@ -731,6 +735,10 @@ academicRouter.get(
     ] = await Promise.all([
       prisma.student.count({ where: { academicStatus: 'ACTIVE' } }),
       prisma.faculty.count({ where: { status: 'ACTIVE' } }),
+      prisma.department.count({ where: { status: 'ACTIVE' } }),
+      prisma.program.count(),
+      prisma.academicSession.count({ where: { status: 'ACTIVE' } }),
+      prisma.section.count(),
       prisma.subject.count({ where: { status: 'ACTIVE' } }),
       prisma.examApplication.count({ where: { status: 'SUBMITTED' } }),
       prisma.examSession.count({ where: { status: 'OPEN' } }),
@@ -748,6 +756,10 @@ academicRouter.get(
       counts: {
         activeStudents,
         activeFaculty,
+        activeDepartments,
+        activePrograms,
+        activeSessions,
+        activeSections,
         activeSubjects,
         pendingExamApps,
         openExams,

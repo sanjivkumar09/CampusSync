@@ -2,18 +2,16 @@
 
 Enterprise-grade University Student ERP & Examination Portal built with React, TypeScript, Tailwind CSS, Express.js, Prisma ORM, and **MySQL 8.0+**.
 
-> **Note:** Synthetic demonstration records are used for local evaluation. Do not enter real student data or deploy with demonstration credentials enabled.
-
 ---
 
 ## Architecture Overview
 
 CampusSync is a modular monolith structured with npm workspaces:
 
-- `packages/shared`: Shared Zod schemas, RBAC role/permission constants, and grading/GPA calculation utilities.
+- `packages/shared`: Shared Zod schemas (including username & credential validation), RBAC role/permission constants, `Asia/Kolkata` academic calendar utilities, and grading/GPA calculations.
 - `apps/api`: Express.js + TypeScript REST API (`/api/v1/*`), Prisma ORM (MySQL 8.0), PDFKit document generation, and MySQL-backed session/CSRF security.
 - `apps/web`: React 19 + TypeScript (strict) + Vite + Tailwind CSS institutional UI with TanStack Query, TanStack Table, React Hook Form, and React Router.
-- `tests/`: Unit tests (`Vitest`), MySQL integration tests (`Supertest`), and browser E2E tests (`Playwright`).
+- `tests/`: Unit tests (`Vitest`), isolated test fixtures (`tests/fixtures`), MySQL integration tests (`Supertest`), and browser E2E tests (`Playwright`).
 
 ---
 
@@ -21,7 +19,7 @@ CampusSync is a modular monolith structured with npm workspaces:
 
 - **Node.js** `>= 22.13.0` and **npm** `>= 10.0.0`
 - **MySQL Server** `8.0+` running on `localhost:3306` with three schemas:
-  - `campussync` (development)
+  - `campussync` (clean operational/development database)
   - `campussync_test` (isolated automated testing)
   - `campussync_shadow` (Prisma migration shadow database)
 
@@ -29,7 +27,7 @@ SQLite is **not** used by the active application or automated test suite.
 
 ---
 
-## First-Time Local Setup (Windows & Linux)
+## Clean Installation & First-Time Setup (Windows & Linux)
 
 1. **Install workspace dependencies:**
    ```bash
@@ -40,7 +38,7 @@ SQLite is **not** used by the active application or automated test suite.
    ```bash
    cp .env.example .env
    ```
-   Configure `DATABASE_URL`, `TEST_DATABASE_URL`, `SHADOW_DATABASE_URL`, and a random 32+ character `SESSION_SECRET`. Note that special characters in passwords (such as `@`) must be URL-encoded (e.g., `%40`).
+   Configure `DATABASE_URL`, `TEST_DATABASE_URL`, `SHADOW_DATABASE_URL`, and a unique 32+ character `SESSION_SECRET`. Special characters in MySQL passwords (such as `@`) must be URL-encoded (e.g., `%40`).
 
 3. **Create MySQL schemas and dedicated user:**
    ```sql
@@ -54,14 +52,23 @@ SQLite is **not** used by the active application or automated test suite.
    FLUSH PRIVILEGES;
    ```
 
-4. **Generate Prisma Client, run migrations, and seed demonstration data:**
+4. **Build shared package, generate Prisma Client, apply migrations, and initialize system defaults:**
    ```bash
+   npm run build --workspace=@campussync/shared
    npm run db:generate
-   npm run db:migrate -- --name init
-   npm run db:seed
+   npm run db:migrate:deploy
+   npm run db:init
    ```
+   `npm run db:init` initializes only the four system roles (`ADMIN`, `EXAM_CELL`, `FACULTY`, `STUDENT`), RBAC permissions, and configurable system defaults (`institution_name`, attendance policies, and default grading scale). It does **not** create students, faculty, departments, or sample records.
 
-5. **Run development servers (API on `:4000`, Web on `:5173`):**
+5. **Bootstrap the initial administrator account:**
+   Supply administrator bootstrap variables in gitignored `.env` (or pass environment variables directly with a 12+ character strong password):
+   ```bash
+   BOOTSTRAP_ADMIN_USERNAME="admin" BOOTSTRAP_ADMIN_EMAIL="admin@university.edu" BOOTSTRAP_ADMIN_NAME="Administrator" BOOTSTRAP_ADMIN_PASSWORD="YOUR_STRONG_PASSWORD" npm run db:bootstrap-admin
+   ```
+   For local-only development setup with an initial temporary password (requiring immediate password change on first login), set `LOCAL_BOOTSTRAP_ADMIN_ENABLED="true"` with `HOST="127.0.0.1"` inside local gitignored `.env`. Public `NODE_ENV="production"` deployments strictly reject weak bootstrap passwords and `LOCAL_BOOTSTRAP_ADMIN_ENABLED="true"`.
+
+6. **Run development servers (API on `:4000`, Web on `:5173`):**
    ```bash
    npm run dev
    ```
@@ -78,25 +85,20 @@ SQLite is **not** used by the active application or automated test suite.
 | `npm run lint` | Run ESLint across shared, API, and web TypeScript sources |
 | `npm run typecheck` | Run strict `tsc --noEmit` across all workspaces |
 | `npm test` | Run unit tests (`tests/unit`) |
-| `npm run test:integration` | Run MySQL + Supertest API integration tests against `TEST_DATABASE_URL` |
-| `npm run test:e2e` | Run Playwright browser E2E tests |
+| `npm run test:integration` | Run MySQL + Supertest API integration tests against isolated `TEST_DATABASE_URL` |
+| `npm run test:e2e` | Run Playwright browser E2E suite against an isolated `campussync_test` server |
 | `npm run db:generate` | Generate Prisma Client |
+| `npm run db:validate` | Validate Prisma schema |
 | `npm run db:migrate` | Create and apply Prisma migrations |
-| `npm run db:migrate:deploy` | Apply pending migrations in production/CI |
-| `npm run db:seed` | Seed synthetic institutional dataset into MySQL |
+| `npm run db:migrate:deploy` | Apply pending migrations cleanly |
+| `npm run db:init` | Initialize essential RBAC roles, permissions, and system configuration defaults |
+| `npm run db:bootstrap-admin` | Idempotently create the single initial administrator account |
 
 ---
 
-## Demonstration Accounts (`DEMO_MODE=true`)
+## Authentication
 
-When `DEMO_MODE="true"`, the login screen shows quick-fill buttons for synthetic demonstration accounts (using `DEMO_SEED_PASSWORD` from `.env`, default `CampusDemo123!`). Set `DEMO_MODE="false"` in production.
-
-| Role | Email |
-|---|---|
-| Administrator | `admin@demo.test` |
-| Examination Controller | `examcell@demo.test` |
-| Faculty | `faculty@demo.test` |
-| Student | `student@demo.test` / `student2@demo.test` |
+CampusSync supports unified login by **username** or **institutional email**. New users and locally bootstrapped administrators with `mustChangePassword` are automatically routed to `/account/security` to set a strong password before accessing operational modules.
 
 ---
 
@@ -111,4 +113,5 @@ When `DEMO_MODE="true"`, the login screen shows quick-fill buttons for synthetic
 - [User Guide](docs/USER_GUIDE.md)
 - [Requirements Traceability](docs/REQUIREMENTS_TRACEABILITY.md)
 - [Known Limitations](docs/KNOWN_LIMITATIONS.md)
-- [Implementation Report](docs/IMPLEMENTATION_REPORT.md)
+- [Release Checklist](docs/RELEASE_CHECKLIST.md)
+- [Final Release Report](docs/FINAL_RELEASE_REPORT.md)

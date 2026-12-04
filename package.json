@@ -22,14 +22,13 @@
     "test": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
     "test:all": "vitest run",
-    "test:e2e": "playwright test",
+    "test:e2e": "node scripts/ci-e2e.mjs",
     "db:generate": "npm run db:generate --workspace=@campussync/api",
     "db:validate": "npm run db:validate --workspace=@campussync/api",
     "db:migrate": "npm run db:migrate --workspace=@campussync/api",
     "db:migrate:deploy": "npm run db:migrate:deploy --workspace=@campussync/api",
-    "db:seed": "npm run db:seed --workspace=@campussync/api",
-    "db:bootstrap-admin": "npm run db:bootstrap-admin --workspace=@campussync/api",
-    "db:demo:restore": "npm run db:demo:restore --workspace=@campussync/api"
+    "db:init": "npm run db:init --workspace=@campussync/api",
+    "db:bootstrap-admin": "npm run db:bootstrap-admin --workspace=@campussync/api"
   },
   "devDependencies": {
     "@playwright/test": "^1.52.0",

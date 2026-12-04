@@ -33,18 +33,22 @@ async function main() {
   }
 
   await cleanupExpiredSessions();
-  if (env.NODE_ENV === 'production' && !env.DEMO_MODE) {
-    const demoUsers = await prisma.user.findMany({
-      where: { email: { endsWith: '@demo.test' }, status: 'ACTIVE' },
-      select: { id: true },
+  if (env.NODE_ENV === 'production') {
+    const unrotatedAdmin = await prisma.user.findFirst({
+      where: {
+        status: 'ACTIVE',
+        mustChangePassword: true,
+        roles: { some: { role: { code: 'ADMIN' } } },
+        username: env.BOOTSTRAP_ADMIN_USERNAME ?? 'admin',
+      },
+      select: { username: true },
     });
-    if (demoUsers.length > 0) {
-      const ids = demoUsers.map((u) => u.id);
-      await prisma.$transaction([
-        prisma.user.updateMany({ where: { id: { in: ids } }, data: { status: 'INACTIVE' } }),
-        prisma.session.updateMany({ where: { userId: { in: ids }, revokedAt: null }, data: { revokedAt: new Date() } }),
-      ]);
-      log('warn', 'Deactivated demonstration accounts for institutional production mode', { count: ids.length });
+    if (unrotatedAdmin) {
+      log('error', 'Refusing production startup while initial administrator still has mustChangePassword=true. Rotate the initial password locally before public deployment.', {
+        username: unrotatedAdmin.username,
+      });
+      await prisma.$disconnect();
+      process.exit(1);
     }
   }
   const cleanupTimer = setInterval(cleanupExpiredSessions, 60 * 60 * 1000);

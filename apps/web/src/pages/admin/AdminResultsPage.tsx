@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { StatusBadge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { FieldWrapper, inputClassName, selectClassName } from '../../components/ui/FormField';
@@ -126,7 +127,29 @@ export function AdminResultsPage() {
 
       <div className="grid gap-5 lg:grid-cols-12">
         <Panel title="Enter Draft Marks" className="lg:col-span-4">
-          <form onSubmit={handleSaveDraft} className="space-y-3">
+          {data.exams.length === 0 || data.subjects.length === 0 || data.students.length === 0 ? (
+            <div className="space-y-3 text-sm text-muted">
+              <p>Draft marks entry requires at least one examination session, subject, and registered student.</p>
+              <div className="flex flex-wrap gap-2">
+                {data.exams.length === 0 && (
+                  <Link to="/admin/examinations" className="rounded border border-action/30 bg-action-soft px-3 py-1.5 text-xs font-medium text-action hover:border-action">
+                    Create Examination
+                  </Link>
+                )}
+                {data.subjects.length === 0 && (
+                  <Link to="/admin/academics?tab=subjects" className="rounded border border-action/30 bg-action-soft px-3 py-1.5 text-xs font-medium text-action hover:border-action">
+                    Add Subjects
+                  </Link>
+                )}
+                {data.students.length === 0 && (
+                  <Link to="/admin/students" className="rounded border border-action/30 bg-action-soft px-3 py-1.5 text-xs font-medium text-action hover:border-action">
+                    Add Student
+                  </Link>
+                )}
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleSaveDraft} className="space-y-3">
             <FieldWrapper label="Examination Session" required>
               <select className={selectClassName} value={entryForm.examSessionId || String(data.exams[0]?.id ?? '')} onChange={(e) => setEntryForm((s) => ({ ...s, examSessionId: e.target.value }))}>
                 {data.exams.map((ex) => <option key={ex.id} value={ex.id}>{ex.title}</option>)}
@@ -146,11 +169,15 @@ export function AdminResultsPage() {
               <input type="number" min={0} max={100} step="0.5" className={inputClassName} value={entryForm.marksObtained} onChange={(e) => setEntryForm((s) => ({ ...s, marksObtained: e.target.value }))} required />
             </FieldWrapper>
             <Button type="submit">Save Draft Marks</Button>
-          </form>
+            </form>
+          )}
         </Panel>
 
         <Panel title={`Results Ledger (${data.results.length})`} className="lg:col-span-8">
-          <div className="overflow-x-auto">
+          {data.results.length === 0 ? (
+            <p className="text-sm text-muted">No examination marks recorded yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-border text-xs uppercase text-muted">
@@ -200,7 +227,8 @@ export function AdminResultsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+            </div>
+          )}
         </Panel>
       </div>
 

@@ -12,9 +12,8 @@
     "db:validate": "node scripts/prisma-env.mjs validate",
     "db:migrate": "node scripts/prisma-env.mjs migrate dev",
     "db:migrate:deploy": "node scripts/prisma-env.mjs migrate deploy",
-    "db:seed": "tsx src/scripts/seed.ts",
-    "db:bootstrap-admin": "tsx src/scripts/bootstrap-admin.ts",
-    "db:demo:restore": "tsx src/scripts/demo-restore.ts"
+    "db:init": "tsx src/scripts/system-init.ts",
+    "db:bootstrap-admin": "tsx src/scripts/bootstrap-admin.ts"
   },
   "dependencies": {
     "@campussync/shared": "*",

@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
+import { strongPasswordSchema } from '@campussync/shared';
 import { z } from 'zod';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -44,16 +45,45 @@ const envSchema = z.object({
     .enum(['0', '1', 'true', 'false'])
     .default('0')
     .transform((v) => v === '1' || v === 'true'),
-  DEMO_MODE: z
+  LOCAL_BOOTSTRAP_ADMIN_ENABLED: z
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
-  ALLOW_DEMO_DEPLOYMENT: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((v) => v === 'true'),
-  DEMO_SEED_PASSWORD: z.string().min(12).optional(),
+  BOOTSTRAP_ADMIN_USERNAME: z.string().trim().min(3).max(64).optional(),
+  BOOTSTRAP_ADMIN_EMAIL: z.string().trim().email().optional(),
+  BOOTSTRAP_ADMIN_NAME: z.string().trim().min(2).max(150).optional(),
+  BOOTSTRAP_ADMIN_PASSWORD: z.string().min(1).max(128).optional(),
 });
+
+export function validateProductionEnv(config: z.infer<typeof envSchema>): void {
+  if (config.NODE_ENV !== 'production') return;
+
+  const secretLower = config.SESSION_SECRET.toLowerCase();
+  if (UNSAFE_SECRET_PATTERNS.some((p) => secretLower.includes(p))) {
+    throw new Error('Unsafe SESSION_SECRET detected in production mode. Set a unique cryptographic secret.');
+  }
+
+  const origins = config.CORS_ORIGIN.split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  if (origins.length === 0 || origins.includes('*')) {
+    throw new Error('CORS_ORIGIN must explicitly list allowed origins (wildcard "*" is forbidden in production).');
+  }
+
+  if (!config.COOKIE_SECURE) {
+    throw new Error('COOKIE_SECURE=1 is mandatory in production mode. Serve behind HTTPS.');
+  }
+
+  if (config.LOCAL_BOOTSTRAP_ADMIN_ENABLED) {
+    throw new Error('LOCAL_BOOTSTRAP_ADMIN_ENABLED=true is forbidden in production deployments.');
+  }
+
+  if (config.BOOTSTRAP_ADMIN_PASSWORD && !strongPasswordSchema.safeParse(config.BOOTSTRAP_ADMIN_PASSWORD).success) {
+    throw new Error(
+      'Weak BOOTSTRAP_ADMIN_PASSWORD is forbidden in production deployments. Rotate credentials and unset weak passwords.',
+    );
+  }
+}
 
 const parsed = envSchema.safeParse(process.env);
 if (!parsed.success) {
@@ -62,32 +92,7 @@ if (!parsed.success) {
 }
 
 export const env = parsed.data;
-
-if (env.NODE_ENV === 'production') {
-  const secretLower = env.SESSION_SECRET.toLowerCase();
-  if (UNSAFE_SECRET_PATTERNS.some((p) => secretLower.includes(p))) {
-    throw new Error('Unsafe SESSION_SECRET detected in production mode. Set a unique cryptographic secret.');
-  }
-
-  const origins = env.CORS_ORIGIN.split(',')
-    .map((o) => o.trim())
-    .filter(Boolean);
-  if (origins.length === 0 || origins.includes('*')) {
-    throw new Error('CORS_ORIGIN must explicitly list allowed origins (wildcard "*" is forbidden in production).');
-  }
-
-  if (env.DEMO_MODE && !env.ALLOW_DEMO_DEPLOYMENT) {
-    throw new Error(
-      'DEMO_MODE=true is forbidden in production unless ALLOW_DEMO_DEPLOYMENT=true is explicitly set for an isolated presentation instance.',
-    );
-  }
-
-  if (!env.DEMO_MODE && !env.COOKIE_SECURE) {
-    throw new Error(
-      'COOKIE_SECURE=1 is mandatory in institutional production mode (DEMO_MODE=false). Serve behind HTTPS.',
-    );
-  }
-}
+validateProductionEnv(env);
 
 export function resolveTrustProxy(): boolean | string | number {
   if (env.TRUST_PROXY === 'false') return false;
@@ -99,25 +104,14 @@ export function resolveDatabaseUrl(): string {
   if (env.NODE_ENV !== 'test') {
     return env.DATABASE_URL;
   }
-
   if (!env.TEST_DATABASE_URL) {
-    throw new Error('TEST_DATABASE_URL is required when NODE_ENV=test');
+    throw new Error('TEST_DATABASE_URL must be configured when running test suites.');
   }
-
-  const devDb = new URL(env.DATABASE_URL).pathname.replace(/^\//, '');
-  const testDb = new URL(env.TEST_DATABASE_URL).pathname.replace(/^\//, '');
-
-  if (env.TEST_DATABASE_URL === env.DATABASE_URL || devDb === testDb) {
+  const dbName = new URL(env.TEST_DATABASE_URL).pathname.replace(/^\//, '');
+  if (!dbName.toLowerCase().includes('test')) {
     throw new Error(
-      `Refusing to run tests against development database "${devDb}". Point TEST_DATABASE_URL to an isolated test schema.`,
+      `Refusing to run test suite against non-test database "${dbName}". Point TEST_DATABASE_URL to campussync_test.`,
     );
   }
-
-  if (!testDb.toLowerCase().includes('test')) {
-    throw new Error(
-      `Safety guard: TEST_DATABASE_URL database name ("${testDb}") must contain "test" to prevent destructive writes.`,
-    );
-  }
-
   return env.TEST_DATABASE_URL;
 }

@@ -2,11 +2,13 @@ import { AcademicStatus, DayOfWeek, Prisma } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
 import {
+  deriveUsername,
   getKolkataDateString,
   getKolkataWeekdayCode,
   isoDateSchema,
   PERMISSIONS,
   ROLES,
+  usernameSchema,
 } from '@campussync/shared';
 import { prisma } from '../../config/prisma.js';
 import { hasPermission, hasRole, requirePermission } from '../../middleware/auth.js';
@@ -446,6 +448,7 @@ studentsRouter.post(
       for (const row of result.validRows) {
         const user = await tx.user.create({
           data: {
+            username: deriveUsername(row.enrollmentNumber),
             email: row.email,
             fullName: row.fullName,
             phone: row.phone ?? null,
@@ -536,6 +539,7 @@ studentsRouter.get(
 );
 
 const createStudentSchema = z.object({
+  username: usernameSchema.optional(),
   email: z.string().trim().email(),
   fullName: z.string().trim().min(2).max(150),
   phone: z.string().trim().max(30).optional(),
@@ -563,6 +567,7 @@ studentsRouter.post(
     const student = await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
+          username: body.username ?? deriveUsername(body.enrollmentNumber),
           email: body.email.toLowerCase(),
           fullName: body.fullName,
           phone: body.phone ?? null,

@@ -37,7 +37,6 @@ authRouter.get(
   asyncHandler(async (_req, res) => {
     const inst = await prisma.systemConfig.findUnique({ where: { key: 'institution_name' } }).catch(() => null);
     res.json({
-      demoMode: env.DEMO_MODE,
       institutionName: inst?.value ?? 'CampusSync University',
     });
   }),
@@ -48,10 +47,12 @@ authRouter.post(
   loginLimiter,
   asyncHandler(async (req, res) => {
     const body = parseBody(loginSchema, req.body);
-    const email = body.email.toLowerCase();
+    const identifier = body.identifier.trim().toLowerCase();
 
-    const user = await prisma.user.findUnique({
-      where: { email },
+    const user = await prisma.user.findFirst({
+      where: {
+        OR: [{ username: identifier }, { email: identifier }],
+      },
       include: {
         roles: {
           include: {
@@ -71,18 +72,14 @@ authRouter.post(
       await recordAudit({
         action: 'AUTH_LOGIN_FAILED',
         entityType: 'User',
-        details: { email },
+        details: { identifier },
         ipAddress: req.ip ?? null,
       }).catch(() => undefined);
-      throw Errors.unauthorized('Invalid email or password.');
+      throw Errors.unauthorized('Invalid username, email, or password.');
     }
 
     if (user.status !== 'ACTIVE') {
       throw Errors.forbidden('Account is inactive or suspended. Contact the university administrator.');
-    }
-
-    if (!env.DEMO_MODE && user.email.toLowerCase().endsWith('@demo.test')) {
-      throw Errors.forbidden('Demonstration accounts are disabled in institutional production mode.');
     }
 
     const rawToken = generateOpaqueToken(32);
@@ -137,6 +134,7 @@ authRouter.post(
     res.json({
       user: {
         id: user.id,
+        username: user.username,
         email: user.email,
         fullName: user.fullName,
         phone: user.phone,
@@ -145,7 +143,6 @@ authRouter.post(
         permissions,
         studentId: user.studentProfile?.id ?? null,
         facultyId: user.facultyProfile?.id ?? null,
-        demoMode: env.DEMO_MODE,
       },
       csrfToken,
     });
@@ -161,6 +158,7 @@ authRouter.get(
       where: { id: auth.userId },
       select: {
         id: true,
+        username: true,
         email: true,
         fullName: true,
         phone: true,
@@ -176,7 +174,6 @@ authRouter.get(
         permissions: auth.permissions,
         studentId: auth.studentId,
         facultyId: auth.facultyId,
-        demoMode: env.DEMO_MODE,
       },
       csrfToken: auth.csrfToken,
     });

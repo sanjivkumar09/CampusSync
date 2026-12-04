@@ -31,8 +31,7 @@ npm run db:generate
 npm run build
 ```
 
-### Step 4: Configure `.env`
-**Institutional Production Mode (`DEMO_MODE=false`):**
+### Step 4: Configure `.env` (Production Security)
 ```env
 NODE_ENV="production"
 HOST="127.0.0.1"
@@ -44,17 +43,22 @@ DATABASE_URL="mysql://campussync:ENCODED_PASSWORD@localhost:3306/campussync"
 SESSION_SECRET="<64-char-openssl-rand-hex-output>"
 SESSION_TTL_HOURS="8"
 COOKIE_SECURE="1"
-DEMO_MODE="false"
-ALLOW_DEMO_DEPLOYMENT="false"
-```
-Apply migrations and bootstrap the initial administrator (never runs shared demo seeds):
-```bash
-npm run db:migrate:deploy
-ADMIN_EMAIL="admin@university.example" ADMIN_NAME="Registrar Admin" ADMIN_PASSWORD="UNIQUE_14_PLUS_CHAR_PASSWORD" npm run db:bootstrap-admin
+LOCAL_BOOTSTRAP_ADMIN_ENABLED="false"
 ```
 
-**Controlled Presentation Demo Mode (Access-Restricted):**
-If deploying online strictly for an academic demonstration, set `ALLOW_DEMO_DEPLOYMENT="true"`, `DEMO_MODE="true"`, `COOKIE_SECURE="1"` (behind HTTPS), and restrict Nginx access by IP allowlist or HTTP Basic Auth (`auth_basic` / `allow <campus-cidr>; deny all;`).
+Production startup checks reject:
+- Unsafe/placeholder `SESSION_SECRET`
+- Wildcard `*` or empty `CORS_ORIGIN`
+- `COOKIE_SECURE="0"`
+- `LOCAL_BOOTSTRAP_ADMIN_ENABLED="true"` or weak `BOOTSTRAP_ADMIN_PASSWORD`
+- Starting production while the bootstrapped `admin` account still has `mustChangePassword=true`
+
+Apply migrations, initialize system roles/permissions/defaults, and bootstrap the single initial administrator (strong password required in production):
+```bash
+npm run db:migrate:deploy
+npm run db:init
+BOOTSTRAP_ADMIN_USERNAME="admin" BOOTSTRAP_ADMIN_EMAIL="admin@university.example" BOOTSTRAP_ADMIN_NAME="Administrator" BOOTSTRAP_ADMIN_PASSWORD="UNIQUE_14_PLUS_CHAR_PASSWORD" npm run db:bootstrap-admin
+```
 
 ### Step 5: Persistent Process Manager (`systemd` or `PM2`)
 - **Option A (`systemd`):**
@@ -80,12 +84,7 @@ Keep port `4000` bound to `127.0.0.1` and closed in `ufw` (`sudo ufw allow 'Ngin
 
 ---
 
-## 3. Optional Docker Compose
-```bash
-docker compose up -d --build
-```
-
-## 4. MySQL Backup & Restoration
+## 3. MySQL Backup & Verification
 ```bash
 mysqldump -h localhost -u campussync -p --single-transaction --routines campussync > campussync_backup.sql
 mysql -h localhost -u campussync -p campussync_verify < campussync_backup.sql

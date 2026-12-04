@@ -33,20 +33,44 @@ export const PERMISSIONS = {
 
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
 
+export const usernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(3, 'Username must be at least 3 characters')
+  .max(64, 'Username must be at most 64 characters')
+  .regex(
+    /^[a-z0-9][a-z0-9._-]*$/,
+    'Username must start with a letter or digit and use only letters, digits, dots, underscores, or hyphens',
+  );
+
+export function deriveUsername(seed: string): string {
+  const cleaned = seed
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^[^a-z0-9]+/, '')
+    .slice(0, 64);
+  if (cleaned.length >= 3) return cleaned;
+  return `user-${cleaned || 'acct'}`.slice(0, 64);
+}
+
 export const loginSchema = z.object({
-  email: z.string().trim().email('Enter a valid institutional email'),
+  identifier: z.string().trim().min(1, 'Enter your username or email').max(191),
   password: z.string().min(1, 'Password is required'),
 });
 
+export const strongPasswordSchema = z
+  .string()
+  .min(12, 'Password must be at least 12 characters')
+  .max(128)
+  .regex(/[A-Z]/, 'Include at least one uppercase letter')
+  .regex(/[a-z]/, 'Include at least one lowercase letter')
+  .regex(/[0-9]/, 'Include at least one number');
+
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),
-  newPassword: z
-    .string()
-    .min(12, 'Password must be at least 12 characters')
-    .max(128)
-    .regex(/[A-Z]/, 'Include at least one uppercase letter')
-    .regex(/[a-z]/, 'Include at least one lowercase letter')
-    .regex(/[0-9]/, 'Include at least one number'),
+  newPassword: strongPasswordSchema,
 });
 
 export const timeStringSchema = z

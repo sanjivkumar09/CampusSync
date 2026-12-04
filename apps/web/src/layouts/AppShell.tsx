@@ -53,14 +53,14 @@ export function AppShell() {
   const { data: sessionsData } = useQuery({
     queryKey: ['academic', 'sessions'],
     queryFn: () => apiFetch<{ items: Array<{ id: number; code: string; name: string; isCurrent: boolean }> }>('/academic/sessions'),
-    enabled: !!user,
+    enabled: !!user && !user.mustChangePassword,
     staleTime: 300_000,
   });
 
   const { data: noticesData } = useQuery({
     queryKey: ['notices', 'shell'],
     queryFn: () => apiFetch<{ items: Array<{ id: number; title: string; publishedAt: string | null }> }>('/notices'),
-    enabled: !!user,
+    enabled: !!user && !user.mustChangePassword,
     staleTime: 60_000,
   });
 
@@ -277,11 +277,6 @@ export function AppShell() {
               {currentSession && (
                 <span className="rounded border border-border bg-subtle px-2 py-0.5 font-medium text-ink">
                   Session {currentSession.code}
-                </span>
-              )}
-              {user?.demoMode && (
-                <span className="hidden rounded border border-amber-300 bg-amber-50 px-2 py-0.5 font-medium text-amber-800 sm:inline">
-                  Demo Environment
                 </span>
               )}
             </div>

@@ -28,11 +28,9 @@ jobs:
       TEST_DATABASE_URL: mysql://root:ci_root_password@127.0.0.1:3306/campussync_test
       SHADOW_DATABASE_URL: mysql://root:ci_root_password@127.0.0.1:3306/campussync_shadow
       SESSION_SECRET: ci-session-secret-minimum-32-characters-long
-      CORS_ORIGIN: http://127.0.0.1:4000
-      SERVE_STATIC_WEB: "true"
-      ALLOW_DEMO_DEPLOYMENT: "true"
-      DEMO_MODE: "true"
-      DEMO_SEED_PASSWORD: CampusDemo123!
+      CORS_ORIGIN: http://127.0.0.1:4010
+      COOKIE_SECURE: "0"
+      LOCAL_BOOTSTRAP_ADMIN_ENABLED: "false"
 
     steps:
       - uses: actions/checkout@v4
@@ -72,20 +70,21 @@ jobs:
       - name: Run unit tests
         run: npm test
 
-      - name: Apply strict Prisma migrations to development and test databases
+      - name: Apply strict Prisma migrations to clean and test databases
         run: |
           npm run db:migrate:deploy
           DATABASE_URL="$TEST_DATABASE_URL" npm run db:migrate:deploy
 
-      - name: Run MySQL integration tests
+      - name: Initialize essential system configuration only
+        run: npm run db:init
+
+      - name: Run MySQL integration tests against isolated test database
         run: npm run test:integration
 
-      - name: Seed demonstration dataset and validate production build
-        run: |
-          npm run db:seed
-          npm run build
+      - name: Build production bundles
+        run: npm run build
 
-      - name: Install Playwright Chromium and run browser E2E suite
+      - name: Install Playwright Chromium and run browser E2E suite against isolated test DB
         run: |
           npx playwright install chromium
-          node scripts/ci-e2e.mjs
+          npm run test:e2e

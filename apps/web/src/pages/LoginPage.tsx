@@ -35,14 +35,13 @@ export function LoginPage() {
 
   const { data: config } = useQuery({
     queryKey: ['auth', 'config'],
-    queryFn: () => apiFetch<{ demoMode: boolean; institutionName: string }>('/auth/config'),
+    queryFn: () => apiFetch<{ institutionName: string }>('/auth/config'),
     staleTime: 300_000,
   });
 
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors, isSubmitting },
   } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
@@ -55,7 +54,7 @@ export function LoginPage() {
   const onSubmit = async (values: LoginForm) => {
     setServerError(null);
     try {
-      const user = await login(values.email, values.password);
+      const user = await login(values.identifier, values.password);
       navigate(resolveHomeRoute(user), { replace: true });
     } catch (err) {
       setServerError(err instanceof Error ? err.message : 'Unable to sign in.');
@@ -75,13 +74,6 @@ export function LoginPage() {
       notify(err instanceof Error ? err.message : 'Unable to reset password.', 'error');
     }
   };
-
-  const demoAccounts = [
-    { label: 'Student', email: 'student@demo.test' },
-    { label: 'Faculty', email: 'faculty@demo.test' },
-    { label: 'Exam Cell', email: 'examcell@demo.test' },
-    { label: 'Administrator', email: 'admin@demo.test' },
-  ];
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas lg:grid lg:grid-cols-12">
@@ -120,7 +112,7 @@ export function LoginPage() {
       <div className="flex flex-1 items-center justify-center px-6 py-10 lg:col-span-7">
         <div className="w-full max-w-md rounded-md border border-border bg-surface p-6 shadow-card sm:p-8">
           <h2 className="text-xl font-semibold text-ink">Sign in to CampusSync</h2>
-          <p className="mt-1 text-sm text-muted">Enter your institutional email and password.</p>
+          <p className="mt-1 text-sm text-muted">Enter your institutional username or email and password.</p>
 
           {serverError && (
             <div role="alert" className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
@@ -129,15 +121,15 @@ export function LoginPage() {
           )}
 
           <form onSubmit={handleSubmit(onSubmit)} className="mt-5 space-y-4" noValidate>
-            <FieldWrapper label="Institutional Email" htmlFor="login-email" error={errors.email?.message} required>
+            <FieldWrapper label="Username or Email" htmlFor="login-identifier" error={errors.identifier?.message} required>
               <input
-                id="login-email"
-                type="email"
-                autoComplete="email"
-                placeholder="name@university.edu"
+                id="login-identifier"
+                type="text"
+                autoComplete="username"
+                placeholder="username or name@university.edu"
                 className={inputClassName}
-                aria-invalid={!!errors.email}
-                {...register('email')}
+                aria-invalid={!!errors.identifier}
+                {...register('identifier')}
               />
             </FieldWrapper>
 
@@ -177,54 +169,34 @@ export function LoginPage() {
               Use administrator recovery token
             </button>
           </div>
-
-          {config?.demoMode && (
-            <div className="mt-5 rounded border border-border bg-subtle p-3.5">
-              <div className="text-xs font-semibold text-ink">Demonstration Environment Accounts</div>
-              <p className="mt-0.5 text-[11px] text-muted">
-                Synthetic data only. Demo password configured in server environment (<code className="font-mono">DEMO_SEED_PASSWORD</code>).
-              </p>
-              <div className="mt-2.5 grid grid-cols-2 gap-1.5">
-                {demoAccounts.map((acc) => (
-                  <button
-                    key={acc.email}
-                    type="button"
-                    onClick={() => {
-                      setValue('email', acc.email, { shouldValidate: true });
-                      setValue('password', 'CampusDemo123!', { shouldValidate: true });
-                    }}
-                    className="rounded border border-border bg-surface px-2.5 py-1.5 text-left text-xs hover:border-action hover:bg-action-soft"
-                  >
-                    <div className="font-medium text-ink">{acc.label}</div>
-                    <div className="truncate text-[11px] text-muted">{acc.email}</div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </div>
 
       <Modal
         open={recoveryOpen}
         onClose={() => setRecoveryOpen(false)}
-        title="Complete Password Recovery"
-        subtitle="Enter the one-time token issued by your administrator."
+        title="Administrator-Issued Recovery Reset"
+        subtitle="Enter the time-limited recovery token issued by Academic Administration."
       >
-        <form onSubmit={resetForm.handleSubmit(onResetSubmit)} className="space-y-4">
-          <FieldWrapper label="Recovery Token" htmlFor="rec-token" error={resetForm.formState.errors.token?.message} required>
-            <input id="rec-token" className={inputClassName} {...resetForm.register('token')} />
+        <form onSubmit={resetForm.handleSubmit(onResetSubmit)} className="space-y-3" noValidate>
+          <FieldWrapper label="Recovery Token" htmlFor="recovery-token" error={resetForm.formState.errors.token?.message} required>
+            <input
+              id="recovery-token"
+              className={inputClassName}
+              placeholder="Paste recovery token"
+              {...resetForm.register('token')}
+            />
           </FieldWrapper>
           <FieldWrapper
             label="New Password"
-            htmlFor="rec-password"
+            htmlFor="recovery-new-pass"
+            hint="Minimum 12 characters with uppercase, lowercase, and numeric characters."
             error={resetForm.formState.errors.newPassword?.message}
-            hint="Minimum 12 characters with uppercase, lowercase, and digit."
             required
           >
-            <input id="rec-password" type="password" className={inputClassName} {...resetForm.register('newPassword')} />
+            <input id="recovery-new-pass" type="password" className={inputClassName} {...resetForm.register('newPassword')} />
           </FieldWrapper>
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" onClick={() => setRecoveryOpen(false)}>
               Cancel
             </Button>

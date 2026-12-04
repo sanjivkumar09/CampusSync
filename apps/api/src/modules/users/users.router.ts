@@ -1,7 +1,7 @@
 import { Prisma, UserStatus } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
-import { PERMISSIONS } from '@campussync/shared';
+import { deriveUsername, PERMISSIONS, usernameSchema } from '@campussync/shared';
 import { prisma } from '../../config/prisma.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { recordAudit } from '../../utils/audit.js';
@@ -27,6 +27,7 @@ usersRouter.get(
         ? {
             OR: [
               { fullName: { contains: pg.search } },
+              { username: { contains: pg.search } },
               { email: { contains: pg.search } },
             ],
           }
@@ -42,6 +43,7 @@ usersRouter.get(
         orderBy: { id: 'desc' },
         select: {
           id: true,
+          username: true,
           email: true,
           fullName: true,
           phone: true,
@@ -74,6 +76,7 @@ usersRouter.get(
 );
 
 const createUserSchema = z.object({
+  username: usernameSchema.optional(),
   email: z.string().trim().email(),
   fullName: z.string().trim().min(2).max(150),
   phone: z.string().trim().max(30).optional(),
@@ -91,10 +94,14 @@ usersRouter.post(
       throw Errors.badRequest('One or more specified roles do not exist.');
     }
 
+    const emailLower = body.email.toLowerCase();
+    const resolvedUsername = body.username ?? deriveUsername(emailLower.split('@')[0] ?? emailLower);
+
     const user = await prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
         data: {
-          email: body.email.toLowerCase(),
+          username: resolvedUsername,
+          email: emailLower,
           fullName: body.fullName,
           phone: body.phone ?? null,
           passwordHash: hashPassword(body.password),
@@ -103,7 +110,7 @@ usersRouter.post(
             create: roles.map((r) => ({ roleId: r.id })),
           },
         },
-        select: { id: true, email: true, fullName: true, status: true },
+        select: { id: true, username: true, email: true, fullName: true, status: true },
       });
       await recordAudit(
         {

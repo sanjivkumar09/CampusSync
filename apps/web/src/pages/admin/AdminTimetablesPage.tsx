@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { FieldWrapper, inputClassName, selectClassName } from '../../components/ui/FormField';
 import { ConfirmDialog } from '../../components/ui/Modal';
@@ -96,7 +97,22 @@ export function AdminTimetablesPage() {
 
       <div className="grid gap-5 lg:grid-cols-12">
         <Panel title="Schedule Class Slot" className="lg:col-span-4">
-          <form onSubmit={handleCreate} className="space-y-3">
+          {data.sessions.length === 0 || data.sections.length === 0 || data.subjects.length === 0 || data.faculty.length === 0 ? (
+            <div className="space-y-3 text-sm text-muted">
+              <p>Scheduling requires at least one academic session, class section, subject, and faculty member.</p>
+              <div className="flex flex-wrap gap-2">
+                <Link to="/admin/academics" className="rounded border border-action/30 bg-action-soft px-3 py-1.5 text-xs font-medium text-action hover:border-action">
+                  Academic Setup
+                </Link>
+                {data.faculty.length === 0 && (
+                  <Link to="/admin/faculty" className="rounded border border-action/30 bg-action-soft px-3 py-1.5 text-xs font-medium text-action hover:border-action">
+                    Add Faculty
+                  </Link>
+                )}
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleCreate} className="space-y-3">
             <FieldWrapper label="Section" required>
               <select className={selectClassName} value={form.sectionId || String(data.sections[0]?.id ?? '')} onChange={(e) => setForm((s) => ({ ...s, sectionId: e.target.value }))}>
                 {data.sections.map((sec) => (
@@ -135,11 +151,15 @@ export function AdminTimetablesPage() {
               <input className={inputClassName} value={form.room} onChange={(e) => setForm((s) => ({ ...s, room: e.target.value }))} required />
             </FieldWrapper>
             <Button type="submit" loading={saving}>Add Timetable Slot</Button>
-          </form>
+            </form>
+          )}
         </Panel>
 
         <Panel title="Active Timetable Entries" className="lg:col-span-8">
-          <div className="overflow-x-auto">
+          {data.entries.length === 0 ? (
+            <p className="text-sm text-muted">No timetable entries configured yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-border text-xs uppercase text-muted">
@@ -166,7 +186,8 @@ export function AdminTimetablesPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+            </div>
+          )}
         </Panel>
       </div>
 

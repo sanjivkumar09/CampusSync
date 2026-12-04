@@ -1,5 +1,6 @@
 export interface AuthUser {
   id: number;
+  username: string;
   email: string;
   fullName: string;
   phone: string | null;
@@ -8,7 +9,6 @@ export interface AuthUser {
   permissions: string[];
   studentId: number | null;
   facultyId: number | null;
-  demoMode: boolean;
 }
 
 export interface ApiErrorPayload {

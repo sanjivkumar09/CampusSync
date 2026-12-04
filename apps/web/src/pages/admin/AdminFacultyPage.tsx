@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ColumnDef } from '@tanstack/react-table';
 import { Plus } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { StatusBadge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { DataTable } from '../../components/ui/DataTable';
@@ -33,6 +34,7 @@ export function AdminFacultyPage() {
 
   const [formState, setFormState] = useState({
     fullName: '',
+    username: '',
     email: '',
     employeeCode: '',
     password: '',
@@ -79,6 +81,7 @@ export function AdminFacultyPage() {
         method: 'POST',
         body: JSON.stringify({
           ...formState,
+          username: formState.username.trim() || undefined,
           departmentId: Number(formState.departmentId || refs?.departments[0]?.id),
         }),
       });
@@ -192,60 +195,89 @@ export function AdminFacultyPage() {
       )}
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create Faculty Member">
-        <form onSubmit={handleCreate} className="space-y-3">
-          <FieldWrapper label="Full Name" required>
-            <input className={inputClassName} value={formState.fullName} onChange={(e) => setFormState((s) => ({ ...s, fullName: e.target.value }))} required />
-          </FieldWrapper>
-          <FieldWrapper label="Email" required>
-            <input type="email" className={inputClassName} value={formState.email} onChange={(e) => setFormState((s) => ({ ...s, email: e.target.value }))} required />
-          </FieldWrapper>
-          <FieldWrapper label="Employee Code" required>
-            <input className={inputClassName} value={formState.employeeCode} onChange={(e) => setFormState((s) => ({ ...s, employeeCode: e.target.value }))} required />
-          </FieldWrapper>
-          <FieldWrapper label="Initial Password (12+ chars)" required>
-            <input type="password" className={inputClassName} value={formState.password} onChange={(e) => setFormState((s) => ({ ...s, password: e.target.value }))} minLength={12} required />
-          </FieldWrapper>
-          <FieldWrapper label="Department" required>
-            <select className={selectClassName} value={formState.departmentId || String(refs?.departments[0]?.id ?? '')} onChange={(e) => setFormState((s) => ({ ...s, departmentId: e.target.value }))}>
-              {refs?.departments.map((d) => (
-                <option key={d.id} value={d.id}>{d.name}</option>
-              ))}
-            </select>
-          </FieldWrapper>
-          <FieldWrapper label="Designation" required>
-            <input className={inputClassName} value={formState.designation} onChange={(e) => setFormState((s) => ({ ...s, designation: e.target.value }))} required />
-          </FieldWrapper>
-          <FieldWrapper label="Office Room">
-            <input className={inputClassName} value={formState.officeRoom} onChange={(e) => setFormState((s) => ({ ...s, officeRoom: e.target.value }))} />
-          </FieldWrapper>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="secondary" onClick={() => setCreateOpen(false)}>Cancel</Button>
-            <Button type="submit" loading={saving}>Create Faculty</Button>
+        {!refs || refs.departments.length === 0 ? (
+          <div className="space-y-3 text-sm text-muted">
+            <p>At least one academic department is required before registering faculty members.</p>
+            <Link
+              to="/admin/academics?tab=departments"
+              onClick={() => setCreateOpen(false)}
+              className="inline-block rounded border border-action/30 bg-action-soft px-3 py-1.5 text-xs font-medium text-action hover:border-action"
+            >
+              Configure Department in Academic Setup
+            </Link>
           </div>
-        </form>
+        ) : (
+          <form onSubmit={handleCreate} className="space-y-3">
+            <FieldWrapper label="Full Name" required>
+              <input className={inputClassName} value={formState.fullName} onChange={(e) => setFormState((s) => ({ ...s, fullName: e.target.value }))} required />
+            </FieldWrapper>
+            <FieldWrapper label="Username" hint="Optional; derived from employee code if left blank.">
+              <input className={inputClassName} value={formState.username} onChange={(e) => setFormState((s) => ({ ...s, username: e.target.value }))} placeholder="e.g., fac-101" />
+            </FieldWrapper>
+            <FieldWrapper label="Email" required>
+              <input type="email" className={inputClassName} value={formState.email} onChange={(e) => setFormState((s) => ({ ...s, email: e.target.value }))} required />
+            </FieldWrapper>
+            <FieldWrapper label="Employee Code" required>
+              <input className={inputClassName} value={formState.employeeCode} onChange={(e) => setFormState((s) => ({ ...s, employeeCode: e.target.value }))} required />
+            </FieldWrapper>
+            <FieldWrapper label="Initial Password (12+ chars)" required>
+              <input type="password" className={inputClassName} value={formState.password} onChange={(e) => setFormState((s) => ({ ...s, password: e.target.value }))} minLength={12} required />
+            </FieldWrapper>
+            <FieldWrapper label="Department" required>
+              <select className={selectClassName} value={formState.departmentId || String(refs.departments[0]?.id ?? '')} onChange={(e) => setFormState((s) => ({ ...s, departmentId: e.target.value }))}>
+                {refs.departments.map((d) => (
+                  <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </select>
+            </FieldWrapper>
+            <FieldWrapper label="Designation" required>
+              <input className={inputClassName} value={formState.designation} onChange={(e) => setFormState((s) => ({ ...s, designation: e.target.value }))} required />
+            </FieldWrapper>
+            <FieldWrapper label="Office Room">
+              <input className={inputClassName} value={formState.officeRoom} onChange={(e) => setFormState((s) => ({ ...s, officeRoom: e.target.value }))} />
+            </FieldWrapper>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="secondary" onClick={() => setCreateOpen(false)}>Cancel</Button>
+              <Button type="submit" loading={saving}>Create Faculty</Button>
+            </div>
+          </form>
+        )}
       </Modal>
 
       <Modal open={!!assignTarget} onClose={() => setAssignTarget(null)} title={`Assign Subject to ${assignTarget?.user.fullName ?? ''}`}>
-        <form onSubmit={handleAssign} className="space-y-3">
-          <FieldWrapper label="Subject" required>
-            <select className={selectClassName} value={assignForm.subjectId || String(refs?.subjects[0]?.id ?? '')} onChange={(e) => setAssignForm((s) => ({ ...s, subjectId: e.target.value }))}>
-              {refs?.subjects.map((sub) => (
-                <option key={sub.id} value={sub.id}>{sub.code} · {sub.title}</option>
-              ))}
-            </select>
-          </FieldWrapper>
-          <FieldWrapper label="Section" required>
-            <select className={selectClassName} value={assignForm.sectionId || String(refs?.sections[0]?.id ?? '')} onChange={(e) => setAssignForm((s) => ({ ...s, sectionId: e.target.value }))}>
-              {refs?.sections.map((sec) => (
-                <option key={sec.id} value={sec.id}>{sec.program.code} Sem {sec.semester.number} · {sec.name}</option>
-              ))}
-            </select>
-          </FieldWrapper>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="secondary" onClick={() => setAssignTarget(null)}>Cancel</Button>
-            <Button type="submit" loading={saving}>Save Assignment</Button>
+        {!refs || refs.subjects.length === 0 || refs.sections.length === 0 || refs.sessions.length === 0 ? (
+          <div className="space-y-3 text-sm text-muted">
+            <p>Configure at least one academic session, section, and subject before assigning teaching courses.</p>
+            <Link
+              to="/admin/academics"
+              onClick={() => setAssignTarget(null)}
+              className="inline-block rounded border border-action/30 bg-action-soft px-3 py-1.5 text-xs font-medium text-action hover:border-action"
+            >
+              Open Academic Setup
+            </Link>
           </div>
-        </form>
+        ) : (
+          <form onSubmit={handleAssign} className="space-y-3">
+            <FieldWrapper label="Subject" required>
+              <select className={selectClassName} value={assignForm.subjectId || String(refs.subjects[0]?.id ?? '')} onChange={(e) => setAssignForm((s) => ({ ...s, subjectId: e.target.value }))}>
+                {refs.subjects.map((sub) => (
+                  <option key={sub.id} value={sub.id}>{sub.code} · {sub.title}</option>
+                ))}
+              </select>
+            </FieldWrapper>
+            <FieldWrapper label="Section" required>
+              <select className={selectClassName} value={assignForm.sectionId || String(refs.sections[0]?.id ?? '')} onChange={(e) => setAssignForm((s) => ({ ...s, sectionId: e.target.value }))}>
+                {refs.sections.map((sec) => (
+                  <option key={sec.id} value={sec.id}>{sec.program.code} Sem {sec.semester.number} · {sec.name}</option>
+                ))}
+              </select>
+            </FieldWrapper>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="secondary" onClick={() => setAssignTarget(null)}>Cancel</Button>
+              <Button type="submit" loading={saving}>Save Assignment</Button>
+            </div>
+          </form>
+        )}
       </Modal>
     </div>
   );
