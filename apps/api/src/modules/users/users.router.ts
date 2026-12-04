@@ -80,7 +80,7 @@ const createUserSchema = z.object({
   email: z.string().trim().email(),
   fullName: z.string().trim().min(2).max(150),
   phone: z.string().trim().max(30).optional(),
-  password: z.string().min(12).max(128),
+  password: z.string().min(1).max(128),
   roleCodes: z.array(z.string().min(1)).min(1),
 });
 

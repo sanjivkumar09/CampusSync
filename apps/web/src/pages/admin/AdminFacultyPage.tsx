@@ -207,21 +207,21 @@ export function AdminFacultyPage() {
             </Link>
           </div>
         ) : (
-          <form onSubmit={handleCreate} className="space-y-3">
+          <form onSubmit={handleCreate} className="space-y-3" autoComplete="off">
             <FieldWrapper label="Full Name" required>
-              <input className={inputClassName} value={formState.fullName} onChange={(e) => setFormState((s) => ({ ...s, fullName: e.target.value }))} required />
+              <input className={inputClassName} autoComplete="off" value={formState.fullName} onChange={(e) => setFormState((s) => ({ ...s, fullName: e.target.value }))} required />
             </FieldWrapper>
             <FieldWrapper label="Username" hint="Optional; derived from employee code if left blank.">
-              <input className={inputClassName} value={formState.username} onChange={(e) => setFormState((s) => ({ ...s, username: e.target.value }))} placeholder="e.g., fac-101" />
+              <input className={inputClassName} autoComplete="off" value={formState.username} onChange={(e) => setFormState((s) => ({ ...s, username: e.target.value }))} placeholder="e.g., fac-101" />
             </FieldWrapper>
             <FieldWrapper label="Email" required>
-              <input type="email" className={inputClassName} value={formState.email} onChange={(e) => setFormState((s) => ({ ...s, email: e.target.value }))} required />
+              <input type="email" className={inputClassName} autoComplete="off" value={formState.email} onChange={(e) => setFormState((s) => ({ ...s, email: e.target.value }))} required />
             </FieldWrapper>
             <FieldWrapper label="Employee Code" required>
-              <input className={inputClassName} value={formState.employeeCode} onChange={(e) => setFormState((s) => ({ ...s, employeeCode: e.target.value }))} required />
+              <input className={inputClassName} autoComplete="off" value={formState.employeeCode} onChange={(e) => setFormState((s) => ({ ...s, employeeCode: e.target.value }))} required />
             </FieldWrapper>
-            <FieldWrapper label="Initial Password (12+ chars)" required>
-              <input type="password" className={inputClassName} value={formState.password} onChange={(e) => setFormState((s) => ({ ...s, password: e.target.value }))} minLength={12} required />
+            <FieldWrapper label="Initial Password" required>
+              <input type="password" className={inputClassName} autoComplete="new-password" value={formState.password} onChange={(e) => setFormState((s) => ({ ...s, password: e.target.value }))} required />
             </FieldWrapper>
             <FieldWrapper label="Department" required>
               <select className={selectClassName} value={formState.departmentId || String(refs.departments[0]?.id ?? '')} onChange={(e) => setFormState((s) => ({ ...s, departmentId: e.target.value }))}>

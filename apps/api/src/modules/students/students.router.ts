@@ -318,7 +318,7 @@ const csvRowSchema = z.object({
   sectionName: z.string().trim().min(1).max(40),
   batchYear: z.coerce.number().int().min(2015).max(2040),
   phone: z.string().trim().max(30).optional(),
-  password: z.string().min(12).max(128).optional(),
+  password: z.string().min(1).max(128).optional(),
 });
 
 async function validateImportRows(rawRows: unknown[]) {
@@ -543,7 +543,7 @@ const createStudentSchema = z.object({
   email: z.string().trim().email(),
   fullName: z.string().trim().min(2).max(150),
   phone: z.string().trim().max(30).optional(),
-  password: z.string().min(12).max(128),
+  password: z.string().min(1).max(128),
   enrollmentNumber: z.string().trim().min(3).max(40),
   departmentId: z.number().int().positive(),
   programId: z.number().int().positive(),

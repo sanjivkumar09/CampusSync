@@ -38,10 +38,20 @@ export function errorHandler(
 
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
     if (err.code === 'P2002') {
+      const target = String(err.meta?.target ?? '');
+      const message = target.includes('username')
+        ? 'That username is already in use. Enter a different username or leave it blank to auto-generate.'
+        : target.includes('email')
+          ? 'An account with this email address already exists.'
+          : target.includes('employeeCode')
+            ? 'A faculty member with this employee code already exists.'
+            : target.includes('enrollmentNumber')
+              ? 'A student with this enrollment number already exists.'
+              : 'A record with this unique identifier already exists.';
       res.status(409).json({
         error: {
           code: 'DUPLICATE_RECORD',
-          message: 'A record with this unique identifier already exists.',
+          message,
         },
       });
       return;

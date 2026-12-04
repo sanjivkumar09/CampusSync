@@ -412,10 +412,11 @@ export function AdminStudentsPage() {
             </Link>
           </div>
         ) : (
-        <form onSubmit={handleCreateStudent} className="grid gap-3 sm:grid-cols-2">
+        <form onSubmit={handleCreateStudent} className="grid gap-3 sm:grid-cols-2" autoComplete="off">
           <FieldWrapper label="Full Name" required>
             <input
               className={inputClassName}
+              autoComplete="off"
               value={formState.fullName}
               onChange={(e) => setFormState((s) => ({ ...s, fullName: e.target.value }))}
               required
@@ -424,6 +425,7 @@ export function AdminStudentsPage() {
           <FieldWrapper label="Username" hint="Optional; derived from enrollment number if blank.">
             <input
               className={inputClassName}
+              autoComplete="off"
               value={formState.username}
               onChange={(e) => setFormState((s) => ({ ...s, username: e.target.value }))}
               placeholder="e.g., cs-2026-0100"
@@ -433,6 +435,7 @@ export function AdminStudentsPage() {
             <input
               type="email"
               className={inputClassName}
+              autoComplete="off"
               value={formState.email}
               onChange={(e) => setFormState((s) => ({ ...s, email: e.target.value }))}
               required
@@ -441,19 +444,20 @@ export function AdminStudentsPage() {
           <FieldWrapper label="Enrollment Number" required>
             <input
               className={inputClassName}
+              autoComplete="off"
               value={formState.enrollmentNumber}
               onChange={(e) => setFormState((s) => ({ ...s, enrollmentNumber: e.target.value }))}
               placeholder="CS-2026-0100"
               required
             />
           </FieldWrapper>
-          <FieldWrapper label="Initial Password (12+ chars)" required>
+          <FieldWrapper label="Initial Password" required>
             <input
               type="password"
               className={inputClassName}
+              autoComplete="new-password"
               value={formState.password}
               onChange={(e) => setFormState((s) => ({ ...s, password: e.target.value }))}
-              minLength={12}
               required
             />
           </FieldWrapper>

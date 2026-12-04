@@ -65,7 +65,8 @@ describe('Shared domain validators and grading calculations', () => {
     expect(usernameSchema.safeParse('ab').success).toBe(false);
     expect(usernameSchema.safeParse('invalid space').success).toBe(false);
     expect(deriveUsername('CS-2026-0001')).toBe('cs-2026-0001');
-    expect(changePasswordSchema.safeParse({ currentPassword: 'old', newPassword: 'short' }).success).toBe(false);
+    expect(changePasswordSchema.safeParse({ currentPassword: 'old', newPassword: '' }).success).toBe(false);
+    expect(changePasswordSchema.safeParse({ currentPassword: 'old', newPassword: '1234' }).success).toBe(true);
     expect(
       changePasswordSchema.safeParse({ currentPassword: 'old', newPassword: 'ValidPassword123' }).success,
     ).toBe(true);

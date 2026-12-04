@@ -9,7 +9,7 @@ interface AuthContextValue {
   isLoading: boolean;
   login: (identifier: string, password: string) => Promise<AuthUser>;
   logout: () => Promise<void>;
-  refreshUser: () => Promise<void>;
+  refreshUser: () => Promise<AuthUser | null>;
   hasRole: (...roles: string[]) => boolean;
   hasPermission: (...perms: string[]) => boolean;
   getDefaultRoute: (u?: AuthUser | null) => string;
@@ -122,8 +122,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const refreshUser = async (): Promise<void> => {
-    await refetch();
+  const refreshUser = async (): Promise<AuthUser | null> => {
+    const result = await refetch();
+    return result.data?.user ?? null;
   };
 
   const hasRole = (...roles: string[]) => !!user && roles.some((r) => user.roles.includes(r));

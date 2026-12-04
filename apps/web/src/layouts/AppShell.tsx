@@ -69,7 +69,12 @@ export function AppShell() {
 
   const navGroups: NavGroup[] = [];
 
-  if (hasRole(ROLES.ADMIN, ROLES.EXAM_CELL)) {
+  if (user?.mustChangePassword) {
+    navGroups.push({
+      title: 'Security Setup Required',
+      items: [{ label: 'Account Security', to: '/account/security', icon: Lock }],
+    });
+  } else if (hasRole(ROLES.ADMIN, ROLES.EXAM_CELL)) {
     const adminOps: NavItem[] = [
       { label: 'Operations Overview', to: '/admin/overview', icon: LayoutDashboard },
     ];
@@ -113,6 +118,7 @@ export function AppShell() {
     if (hasPermission(PERMISSIONS.AUDIT_READ)) {
       govOps.push({ label: 'Audit Log', to: '/admin/audit-logs', icon: ShieldAlert });
     }
+    govOps.push({ label: 'Account Security', to: '/account/security', icon: Lock });
     navGroups.push({ title: 'Governance', items: govOps });
   } else if (hasRole(ROLES.FACULTY)) {
     navGroups.push({

@@ -1,37 +1,23 @@
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
-import { Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import { loginSchema } from '@campussync/shared';
 import { Button } from '../components/ui/Button';
 import { FieldWrapper, inputClassName } from '../components/ui/FormField';
-import { Modal } from '../components/ui/Modal';
-import { useToast } from '../components/ui/States';
 import { resolveHomeRoute, useAuth } from '../hooks/useAuth';
 import { apiFetch } from '../services/api';
 
 type LoginForm = z.infer<typeof loginSchema>;
 
-const resetSchema = z.object({
-  token: z.string().min(16, 'Enter the recovery token provided by your administrator'),
-  newPassword: z
-    .string()
-    .min(12, 'Password must be at least 12 characters')
-    .regex(/[A-Z]/, 'Include an uppercase letter')
-    .regex(/[a-z]/, 'Include a lowercase letter')
-    .regex(/[0-9]/, 'Include a number'),
-});
-
 export function LoginPage() {
   const { login } = useAuth();
-  const { notify } = useToast();
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
-  const [recoveryOpen, setRecoveryOpen] = useState(false);
 
   const { data: config } = useQuery({
     queryKey: ['auth', 'config'],
@@ -47,10 +33,6 @@ export function LoginPage() {
     resolver: zodResolver(loginSchema),
   });
 
-  const resetForm = useForm<z.infer<typeof resetSchema>>({
-    resolver: zodResolver(resetSchema),
-  });
-
   const onSubmit = async (values: LoginForm) => {
     setServerError(null);
     try {
@@ -58,20 +40,6 @@ export function LoginPage() {
       navigate(resolveHomeRoute(user), { replace: true });
     } catch (err) {
       setServerError(err instanceof Error ? err.message : 'Unable to sign in.');
-    }
-  };
-
-  const onResetSubmit = async (values: z.infer<typeof resetSchema>) => {
-    try {
-      await apiFetch('/auth/reset-password', {
-        method: 'POST',
-        body: JSON.stringify(values),
-      });
-      notify('Password updated. Sign in with your new password.', 'success');
-      resetForm.reset();
-      setRecoveryOpen(false);
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Unable to reset password.', 'error');
     }
   };
 
@@ -158,54 +126,8 @@ export function LoginPage() {
               Sign in
             </Button>
           </form>
-
-          <div className="mt-4 flex items-center justify-between border-t border-border pt-4 text-xs">
-            <button
-              type="button"
-              onClick={() => setRecoveryOpen(true)}
-              className="inline-flex items-center gap-1.5 font-medium text-action hover:underline"
-            >
-              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-              Use administrator recovery token
-            </button>
-          </div>
         </div>
       </div>
-
-      <Modal
-        open={recoveryOpen}
-        onClose={() => setRecoveryOpen(false)}
-        title="Administrator-Issued Recovery Reset"
-        subtitle="Enter the time-limited recovery token issued by Academic Administration."
-      >
-        <form onSubmit={resetForm.handleSubmit(onResetSubmit)} className="space-y-3" noValidate>
-          <FieldWrapper label="Recovery Token" htmlFor="recovery-token" error={resetForm.formState.errors.token?.message} required>
-            <input
-              id="recovery-token"
-              className={inputClassName}
-              placeholder="Paste recovery token"
-              {...resetForm.register('token')}
-            />
-          </FieldWrapper>
-          <FieldWrapper
-            label="New Password"
-            htmlFor="recovery-new-pass"
-            hint="Minimum 12 characters with uppercase, lowercase, and numeric characters."
-            error={resetForm.formState.errors.newPassword?.message}
-            required
-          >
-            <input id="recovery-new-pass" type="password" className={inputClassName} {...resetForm.register('newPassword')} />
-          </FieldWrapper>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="secondary" onClick={() => setRecoveryOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" loading={resetForm.formState.isSubmitting}>
-              Reset Password
-            </Button>
-          </div>
-        </form>
-      </Modal>
     </div>
   );
 }

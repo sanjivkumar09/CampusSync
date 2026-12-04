@@ -188,15 +188,15 @@ export function AdminUsersPage() {
       </Panel>
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Provision Staff Account">
-        <form onSubmit={handleCreate} className="space-y-3">
+        <form onSubmit={handleCreate} className="space-y-3" autoComplete="off">
           <FieldWrapper label="Full Name" required>
-            <input className={inputClassName} value={form.fullName} onChange={(e) => setForm((s) => ({ ...s, fullName: e.target.value }))} required />
+            <input className={inputClassName} autoComplete="off" value={form.fullName} onChange={(e) => setForm((s) => ({ ...s, fullName: e.target.value }))} required />
           </FieldWrapper>
           <FieldWrapper label="Username" hint="Optional; derived from email prefix if left blank.">
-            <input className={inputClassName} value={form.username} onChange={(e) => setForm((s) => ({ ...s, username: e.target.value }))} placeholder="e.g., examcell" />
+            <input className={inputClassName} autoComplete="off" value={form.username} onChange={(e) => setForm((s) => ({ ...s, username: e.target.value }))} placeholder="e.g., examcell" />
           </FieldWrapper>
           <FieldWrapper label="Email" required>
-            <input type="email" className={inputClassName} value={form.email} onChange={(e) => setForm((s) => ({ ...s, email: e.target.value }))} required />
+            <input type="email" className={inputClassName} autoComplete="off" value={form.email} onChange={(e) => setForm((s) => ({ ...s, email: e.target.value }))} required />
           </FieldWrapper>
           <FieldWrapper label="Role" required>
             <select className={selectClassName} value={form.roleCode} onChange={(e) => setForm((s) => ({ ...s, roleCode: e.target.value }))}>
@@ -204,8 +204,8 @@ export function AdminUsersPage() {
               <option value="ADMIN">University Administrator (ADMIN)</option>
             </select>
           </FieldWrapper>
-          <FieldWrapper label="Temporary Password (12+ chars)" required>
-            <input type="password" minLength={12} className={inputClassName} value={form.password} onChange={(e) => setForm((s) => ({ ...s, password: e.target.value }))} required />
+          <FieldWrapper label="Temporary Password" required>
+            <input type="password" className={inputClassName} autoComplete="new-password" value={form.password} onChange={(e) => setForm((s) => ({ ...s, password: e.target.value }))} required />
           </FieldWrapper>
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" onClick={() => setCreateOpen(false)}>Cancel</Button>

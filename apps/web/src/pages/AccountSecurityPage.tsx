@@ -1,16 +1,18 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
+import { useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import { changePasswordSchema } from '@campussync/shared';
 import { Button } from '../components/ui/Button';
 import { FieldWrapper, inputClassName } from '../components/ui/FormField';
 import { PageHeader, Panel, useToast } from '../components/ui/States';
-import { useAuth } from '../hooks/useAuth';
+import { resolveHomeRoute, useAuth } from '../hooks/useAuth';
 import { apiFetch } from '../services/api';
 
 export function AccountSecurityPage() {
   const { user, refreshUser } = useAuth();
   const { notify } = useToast();
+  const navigate = useNavigate();
 
   const {
     register,
@@ -22,6 +24,7 @@ export function AccountSecurityPage() {
   });
 
   const onSubmit = async (values: z.infer<typeof changePasswordSchema>) => {
+    const wasMandatory = Boolean(user?.mustChangePassword);
     try {
       await apiFetch('/auth/change-password', {
         method: 'POST',
@@ -29,7 +32,10 @@ export function AccountSecurityPage() {
       });
       notify('Password updated. Other active sessions were signed out.', 'success');
       reset();
-      await refreshUser();
+      const updated = await refreshUser();
+      if (wasMandatory) {
+        navigate(resolveHomeRoute(updated ?? (user ? { ...user, mustChangePassword: false } : null)), { replace: true });
+      }
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to update password.', 'error');
     }
@@ -57,6 +63,10 @@ export function AccountSecurityPage() {
               <dd className="font-medium text-ink">{user?.fullName}</dd>
             </div>
             <div className="flex justify-between py-2.5">
+              <dt className="text-muted">Username</dt>
+              <dd className="font-mono font-medium text-ink">{user?.username}</dd>
+            </div>
+            <div className="flex justify-between py-2.5">
               <dt className="text-muted">Institutional Email</dt>
               <dd className="font-medium text-ink">{user?.email}</dd>
             </div>
@@ -67,7 +77,7 @@ export function AccountSecurityPage() {
           </dl>
         </Panel>
 
-        <Panel title="Change Password" subtitle="Minimum 12 characters with uppercase, lowercase, and numeric characters.">
+        <Panel title="Change Password">
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-3.5">
             <FieldWrapper
               label="Current Password"

@@ -70,7 +70,7 @@ export const strongPasswordSchema = z
 
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),
-  newPassword: strongPasswordSchema,
+  newPassword: z.string().min(1, 'Password is required').max(128),
 });
 
 export const timeStringSchema = z

@@ -271,7 +271,7 @@ facultyRouter.post(
         email: z.string().trim().email(),
         fullName: z.string().trim().min(2).max(150),
         phone: z.string().trim().max(30).optional(),
-        password: z.string().min(12).max(128),
+        password: z.string().min(1).max(128),
         employeeCode: z.string().trim().min(2).max(40),
         departmentId: z.number().int().positive(),
         designation: z.string().trim().min(2).max(100),
