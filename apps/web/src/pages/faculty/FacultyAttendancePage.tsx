@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { getKolkataDateString } from '@campussync/shared';
 import { StatusBadge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { FieldWrapper, inputClassName, selectClassName } from '../../components/ui/FormField';
@@ -48,7 +49,7 @@ export function FacultyAttendancePage() {
 
   const classes = classesQuery.data?.classes ?? [];
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>('');
-  const [sessionDate, setSessionDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [sessionDate, setSessionDate] = useState(() => getKolkataDateString());
   const [startTime, setStartTime] = useState('09:00');
   const [endTime, setEndTime] = useState('10:00');
   const [topic, setTopic] = useState('');

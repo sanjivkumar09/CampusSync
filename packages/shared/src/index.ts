@@ -61,6 +61,39 @@ export const isoDateSchema = z
     return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
   }, 'Invalid calendar date');
 
+export const INSTITUTION_TIMEZONE = 'Asia/Kolkata';
+
+export function getKolkataDateString(date: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: INSTITUTION_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+}
+
+export function getKolkataWeekdayCode(
+  date: Date = new Date(),
+): 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | null {
+  const short = new Intl.DateTimeFormat('en-US', {
+    timeZone: INSTITUTION_TIMEZONE,
+    weekday: 'short',
+  })
+    .format(date)
+    .toUpperCase();
+  if (short === 'MON' || short === 'TUE' || short === 'WED' || short === 'THU' || short === 'FRI' || short === 'SAT') {
+    return short;
+  }
+  return null;
+}
+
+export function getKolkataAgeDays(isoDate: string, referenceDate: Date = new Date()): number {
+  const todayIso = getKolkataDateString(referenceDate);
+  const todayMs = Date.parse(`${todayIso}T00:00:00.000Z`);
+  const targetMs = Date.parse(`${isoDate}T00:00:00.000Z`);
+  return Math.floor((todayMs - targetMs) / (1000 * 60 * 60 * 24));
+}
+
 export interface GradingBracket {
   minPercentage: number;
   maxPercentage: number;

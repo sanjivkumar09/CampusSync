@@ -3,6 +3,7 @@ import request from 'supertest';
 
 process.env.NODE_ENV = 'test';
 
+import { getKolkataDateString } from '@campussync/shared';
 import { resolveDatabaseUrl } from '../../apps/api/src/config/env.js';
 import { prisma } from '../../apps/api/src/config/prisma.js';
 import { createApp } from '../../apps/api/src/app.js';
@@ -117,7 +118,7 @@ describe('CampusSync MySQL ERP Integration & Security Suite', () => {
         academicSessionId: assignedClass.academicSession.id,
         subjectId: assignedClass.subject.id,
         sectionId: assignedClass.section.id,
-        sessionDate: '2026-12-03',
+        sessionDate: getKolkataDateString(),
         startTime: '14:00',
         endTime: '15:00',
         records: [
@@ -132,7 +133,7 @@ describe('CampusSync MySQL ERP Integration & Security Suite', () => {
       where: {
         subjectId: assignedClass.subject.id,
         sectionId: assignedClass.section.id,
-        sessionDate: new Date('2026-12-03'),
+        sessionDate: new Date(getKolkataDateString()),
         startTime: '14:00',
       },
     });
@@ -147,7 +148,7 @@ describe('CampusSync MySQL ERP Integration & Security Suite', () => {
         academicSessionId: assignedClass.academicSession.id,
         subjectId: assignedClass.subject.id,
         sectionId: assignedClass.section.id,
-        sessionDate: '2026-12-03',
+        sessionDate: getKolkataDateString(),
         startTime: '14:00',
         endTime: '15:00',
         topic: 'Indexing & B-Trees',
@@ -373,5 +374,77 @@ describe('CampusSync MySQL ERP Integration & Security Suite', () => {
       .post('/api/v1/auth/login')
       .send({ email: 'student6@demo.test', password: process.env.DEMO_SEED_PASSWORD ?? 'CampusDemo123!' });
     expect(freshLoginDisabled.status).toBe(403);
+  });
+
+  it('serializes concurrent timetable and examination schedule creations to prevent overlap conflicts', async () => {
+    const session = await prisma.academicSession.findFirstOrThrow({ where: { isCurrent: true } });
+    const section = await prisma.section.findFirstOrThrow();
+    const subjects = await prisma.subject.findMany({ where: { programId: section.programId, semesterId: section.semesterId }, take: 2 });
+    const facultyRows = await prisma.faculty.findMany({ take: 2 });
+
+    const [t1, t2] = await Promise.all([
+      request(app)
+        .post('/api/v1/academic/timetables')
+        .set('Cookie', admin.cookie)
+        .set('X-CSRF-Token', admin.csrfToken)
+        .send({
+          academicSessionId: session.id,
+          sectionId: section.id,
+          subjectId: subjects[0]!.id,
+          facultyId: facultyRows[0]!.id,
+          dayOfWeek: 'SAT',
+          startTime: '15:00',
+          endTime: '16:00',
+          room: 'Lab-Concurrent-1',
+        }),
+      request(app)
+        .post('/api/v1/academic/timetables')
+        .set('Cookie', admin.cookie)
+        .set('X-CSRF-Token', admin.csrfToken)
+        .send({
+          academicSessionId: session.id,
+          sectionId: section.id,
+          subjectId: subjects[1]!.id,
+          facultyId: facultyRows[1]!.id,
+          dayOfWeek: 'SAT',
+          startTime: '15:30',
+          endTime: '16:30',
+          room: 'Lab-Concurrent-1',
+        }),
+    ]);
+    expect([t1.status, t2.status].sort()).toEqual([201, 409]);
+
+    const openExam = await prisma.examSession.findFirstOrThrow({ where: { status: 'OPEN' } });
+    const otherSubs = await prisma.subject.findMany({
+      where: { examSchedules: { none: { examSessionId: openExam.id } } },
+      take: 2,
+    });
+    const [e1, e2] = await Promise.all([
+      request(app)
+        .post('/api/v1/examinations/schedules')
+        .set('Cookie', examCell.cookie)
+        .set('X-CSRF-Token', examCell.csrfToken)
+        .send({
+          examSessionId: openExam.id,
+          subjectId: otherSubs[0]!.id,
+          examDate: '2027-02-10',
+          startTime: '10:00',
+          endTime: '13:00',
+          room: 'Concurrent-Hall-Z',
+        }),
+      request(app)
+        .post('/api/v1/examinations/schedules')
+        .set('Cookie', examCell.cookie)
+        .set('X-CSRF-Token', examCell.csrfToken)
+        .send({
+          examSessionId: openExam.id,
+          subjectId: otherSubs[1]!.id,
+          examDate: '2027-02-10',
+          startTime: '11:00',
+          endTime: '14:00',
+          room: 'Concurrent-Hall-Z',
+        }),
+    ]);
+    expect([e1.status, e2.status].sort()).toEqual([201, 409]);
   });
 });

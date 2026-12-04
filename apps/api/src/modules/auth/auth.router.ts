@@ -9,6 +9,7 @@ import { recordAudit } from '../../utils/audit.js';
 import { Errors } from '../../utils/errors.js';
 import { asyncHandler, parseBody } from '../../utils/http.js';
 import { generateOpaqueToken, hashPassword, sha256Hex, verifyPassword } from '../../utils/password.js';
+import { withSerializableTransaction } from '../../utils/tx.js';
 
 export const authRouter = Router();
 
@@ -80,6 +81,10 @@ authRouter.post(
       throw Errors.forbidden('Account is inactive or suspended. Contact the university administrator.');
     }
 
+    if (!env.DEMO_MODE && user.email.toLowerCase().endsWith('@demo.test')) {
+      throw Errors.forbidden('Demonstration accounts are disabled in institutional production mode.');
+    }
+
     const rawToken = generateOpaqueToken(32);
     const tokenHash = sha256Hex(rawToken);
     const csrfToken = generateOpaqueToken(24);
@@ -88,7 +93,7 @@ authRouter.post(
     const expiresAt = new Date(now.getTime() + ttlMs);
     const sessionId = generateOpaqueToken(16);
 
-    await prisma.$transaction(async (tx) => {
+    await withSerializableTransaction(async (tx) => {
       // Prune expired sessions for this user on login
       await tx.session.deleteMany({
         where: { userId: user.id, expiresAt: { lte: now } },
@@ -120,7 +125,7 @@ authRouter.post(
         },
         tx,
       );
-    });
+    }, 5);
 
     setSessionCookie(res, rawToken, ttlMs);
 

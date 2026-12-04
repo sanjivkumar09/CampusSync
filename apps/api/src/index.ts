@@ -33,6 +33,20 @@ async function main() {
   }
 
   await cleanupExpiredSessions();
+  if (env.NODE_ENV === 'production' && !env.DEMO_MODE) {
+    const demoUsers = await prisma.user.findMany({
+      where: { email: { endsWith: '@demo.test' }, status: 'ACTIVE' },
+      select: { id: true },
+    });
+    if (demoUsers.length > 0) {
+      const ids = demoUsers.map((u) => u.id);
+      await prisma.$transaction([
+        prisma.user.updateMany({ where: { id: { in: ids } }, data: { status: 'INACTIVE' } }),
+        prisma.session.updateMany({ where: { userId: { in: ids }, revokedAt: null }, data: { revokedAt: new Date() } }),
+      ]);
+      log('warn', 'Deactivated demonstration accounts for institutional production mode', { count: ids.length });
+    }
+  }
   const cleanupTimer = setInterval(cleanupExpiredSessions, 60 * 60 * 1000);
   cleanupTimer.unref();
 

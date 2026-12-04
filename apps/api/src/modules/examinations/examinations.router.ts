@@ -1,17 +1,17 @@
 import { ExamApplicationStatus, ExamSessionStatus, ExamType, PublishStatus } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
-import { isoDateSchema, PERMISSIONS, ROLES, timeStringSchema } from '@campussync/shared';
+import { getKolkataDateString, isoDateSchema, PERMISSIONS, ROLES, timeStringSchema } from '@campussync/shared';
 import { env } from '../../config/env.js';
 import { prisma } from '../../config/prisma.js';
-import { authenticate, hasPermission, hasRole, requireCsrf, requirePermission } from '../../middleware/auth.js';
+import { hasPermission, hasRole, requirePermission } from '../../middleware/auth.js';
 import { recordAudit } from '../../utils/audit.js';
 import { Errors } from '../../utils/errors.js';
 import { asyncHandler, parseBody, parseIntId } from '../../utils/http.js';
-import { buildPdfBuffer, drawInstitutionalHeader } from '../../utils/pdf.js';
+import { buildPdfBuffer, drawDemoFooter, drawInstitutionalHeader, drawMetadataBox } from '../../utils/pdf.js';
+import { withSerializableTransaction } from '../../utils/tx.js';
 
 export const examinationsRouter = Router();
-examinationsRouter.use(authenticate, requireCsrf);
 
 function timesOverlap(aStart: string, aEnd: string, bStart: string, bEnd: string): boolean {
   return aStart < bEnd && bStart < aEnd;
@@ -276,7 +276,7 @@ examinationsRouter.post(
       throw Errors.badRequest('This examination session does not cover your current program and semester.');
     }
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getKolkataDateString();
     const opens = exam.registrationOpensAt.toISOString().slice(0, 10);
     const closes = exam.registrationClosesAt.toISOString().slice(0, 10);
 
@@ -457,7 +457,8 @@ examinationsRouter.post(
     if (!examSession) throw Errors.notFound('Examination session not found.');
     if (!subject) throw Errors.notFound('Subject not found.');
 
-    const created = await prisma.$transaction(async (tx) => {
+    const created = await withSerializableTransaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM exam_sessions WHERE id = ${body.examSessionId} FOR UPDATE`;
       const sameDateSchedules = await tx.examSchedule.findMany({
         where: { examDate: new Date(body.examDate) },
         include: { subject: { select: { programId: true, semesterId: true, code: true } } },
@@ -689,53 +690,92 @@ examinationsRouter.get(
     const instCfg = await prisma.systemConfig.findUnique({ where: { key: 'institution_name' } });
     const instName = instCfg?.value ?? 'CampusSync University';
 
+    const isDemo = card.isDemo || env.DEMO_MODE;
     const pdf = await buildPdfBuffer((doc) => {
-      drawInstitutionalHeader(doc, instName, 'OFFICIAL EXAMINATION ADMIT CARD', card.isDemo || env.DEMO_MODE);
+      let y = drawInstitutionalHeader(doc, instName, 'EXAMINATION ADMIT CARD', isDemo);
 
-      doc.font('Helvetica-Bold').fontSize(12).text(card.examSession.title, 42, 120);
-      doc.font('Helvetica').fontSize(9.5).fillColor('#667085').text(`Serial: ${card.serialNumber}  |  Issued: ${card.issuedAt.toISOString().slice(0, 10)}`);
+      doc.font('Helvetica-Bold').fontSize(12).fillColor('#142538').text(card.examSession.title, 42, y);
+      y += 20;
 
-      doc.moveDown(0.8);
-      doc.fillColor('#182230').fontSize(10);
-      doc.text(`Student Name: ${card.student.user.fullName}`);
-      doc.text(`Enrollment No: ${card.student.enrollmentNumber}`);
-      doc.text(`Program & Semester: ${card.student.program.name} (${card.student.currentSemester.name}, ${card.student.section.name})`);
-      doc.text(`Department: ${card.student.department.name}`);
+      y = drawMetadataBox(
+        doc,
+        y,
+        [
+          ['Candidate', card.student.user.fullName],
+          ['Enrollment No', card.student.enrollmentNumber],
+          ['Program', `${card.student.program.name} (${card.student.program.code})`],
+          ['Department', card.student.department.name],
+        ],
+        [
+          ['Serial No', card.serialNumber],
+          ['Issued Date', card.issuedAt.toISOString().slice(0, 10)],
+          ['Semester', card.student.currentSemester.name],
+          ['Section', card.student.section.name],
+        ],
+      );
 
-      doc.moveDown(1);
-      doc.font('Helvetica-Bold').fontSize(10.5).text('Scheduled Examination Papers');
-      doc.moveDown(0.4);
+      doc.font('Helvetica-Bold').fontSize(10).fillColor('#142538').text('Scheduled Examination Papers', 42, y);
+      y += 16;
 
-      doc.font('Helvetica-Bold').fontSize(9);
-      let y = doc.y;
-      doc.text('Code', 42, y);
-      doc.text('Subject', 110, y);
-      doc.text('Date', 320, y);
-      doc.text('Time', 395, y);
-      doc.text('Venue', 475, y);
-      doc.moveTo(42, y + 13).lineTo(553, y + 13).stroke('#CBD5E1');
-      y += 18;
+      const drawTableHeader = (topY: number) => {
+        doc.rect(42, topY, 511, 20).fillAndStroke('#F1F5F9', '#CBD5E1');
+        doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#182230');
+        doc.text('CODE', 50, topY + 6, { width: 60 });
+        doc.text('SUBJECT TITLE', 115, topY + 6, { width: 195 });
+        doc.text('DATE', 318, topY + 6, { width: 70 });
+        doc.text('TIME', 392, topY + 6, { width: 75 });
+        doc.text('VENUE', 470, topY + 6, { width: 78 });
+        return topY + 20;
+      };
 
-      doc.font('Helvetica').fontSize(9);
-      for (const s of schedules) {
-        if (y > 730) {
+      y = drawTableHeader(y);
+
+      doc.font('Helvetica').fontSize(8.5);
+      schedules.forEach((s, idx) => {
+        if (y > 700) {
           doc.addPage();
-          y = 50;
+          y = drawTableHeader(48);
         }
-        doc.text(s.subject.code, 42, y, { width: 65 });
-        doc.text(s.subject.title, 110, y, { width: 200 });
-        doc.text(s.examDate.toISOString().slice(0, 10), 320, y, { width: 70 });
-        doc.text(`${s.startTime}-${s.endTime}`, 395, y, { width: 75 });
-        doc.text(s.room, 475, y, { width: 78 });
+        if (idx % 2 === 1) {
+          doc.rect(42, y, 511, 22).fill('#F9FAFB');
+        }
+        doc.rect(42, y, 511, 22).stroke('#E1E5EB');
+        doc.fillColor('#182230');
+        doc.font('Helvetica-Bold').text(s.subject.code, 50, y + 7, { width: 60 });
+        doc.font('Helvetica').text(s.subject.title, 115, y + 7, { width: 195 });
+        doc.text(s.examDate.toISOString().slice(0, 10), 318, y + 7, { width: 70 });
+        doc.text(`${s.startTime}–${s.endTime}`, 392, y + 7, { width: 75 });
+        doc.text(s.room, 470, y + 7, { width: 78 });
         y += 22;
+      });
+
+      y += 18;
+      if (y > 670) {
+        doc.addPage();
+        y = 50;
       }
 
-      doc.moveDown(2);
-      doc.fontSize(8.5).fillColor('#667085').text(
-        'Instructions: Carry your institutional ID card and this admit card to the examination hall 20 minutes prior to commencement.',
-        42,
-        y + 18,
-      );
+      doc.rect(42, y, 511, 48).fillAndStroke('#F8FAFC', '#E1E5EB');
+      doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#182230').text('Candidate Instructions', 52, y + 8);
+      doc
+        .font('Helvetica')
+        .fontSize(8)
+        .fillColor('#475569')
+        .text(
+          '1. Carry your institutional ID card and this admit card to the examination hall at least 20 minutes prior to commencement.  2. Electronic communication devices are strictly prohibited inside the examination venue.',
+          52,
+          y + 21,
+          { width: 490 },
+        );
+
+      const sigY = y + 82;
+      doc.moveTo(42, sigY).lineTo(195, sigY).lineWidth(0.75).stroke('#94A3B8');
+      doc.font('Helvetica').fontSize(8).fillColor('#475569').text('Candidate Signature', 42, sigY + 5);
+
+      doc.moveTo(380, sigY).lineTo(553, sigY).lineWidth(0.75).stroke('#94A3B8');
+      doc.text('Controller of Examinations', 380, sigY + 5, { width: 173, align: 'right' });
+
+      drawDemoFooter(doc, isDemo);
     });
 
     res.setHeader('Content-Type', 'application/pdf');

@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
+import { env } from '../config/env.js';
 import { prisma } from '../config/prisma.js';
 import { AppError, Errors } from '../utils/errors.js';
 import { sha256Hex } from '../utils/password.js';
@@ -61,6 +62,10 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
 
     if (session.user.status !== 'ACTIVE') {
       throw Errors.forbidden('Your account is currently inactive. Contact the university administrator.');
+    }
+
+    if (!env.DEMO_MODE && session.user.email.toLowerCase().endsWith('@demo.test')) {
+      throw Errors.forbidden('Demonstration accounts are disabled in institutional production mode.');
     }
 
     const roles = session.user.roles.map((ur) => ur.role.code);

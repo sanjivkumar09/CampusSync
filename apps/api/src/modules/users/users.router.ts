@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { PERMISSIONS } from '@campussync/shared';
 import { prisma } from '../../config/prisma.js';
-import { authenticate, requireCsrf, requirePermission } from '../../middleware/auth.js';
+import { requirePermission } from '../../middleware/auth.js';
 import { recordAudit } from '../../utils/audit.js';
 import { Errors } from '../../utils/errors.js';
 import { asyncHandler, parseBody, parseIntId } from '../../utils/http.js';
@@ -11,7 +11,6 @@ import { paginatedResult, parsePagination } from '../../utils/pagination.js';
 import { generateOpaqueToken, hashPassword, sha256Hex } from '../../utils/password.js';
 
 export const usersRouter = Router();
-usersRouter.use(authenticate, requireCsrf);
 
 usersRouter.get(
   '/',

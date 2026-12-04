@@ -1,0 +1,21 @@
+[Unit]
+Description=CampusSync University ERP & Examination Portal
+After=network.target mysql.service
+Requires=mysql.service
+
+[Service]
+Type=simple
+User=campussync
+Group=campussync
+WorkingDirectory=/opt/campussync
+EnvironmentFile=/opt/campussync/.env
+ExecStart=/usr/bin/node apps/api/dist/index.js
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

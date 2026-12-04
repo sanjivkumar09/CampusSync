@@ -3,13 +3,12 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { PERMISSIONS, ROLES } from '@campussync/shared';
 import { prisma } from '../../config/prisma.js';
-import { authenticate, hasPermission, hasRole, requireCsrf } from '../../middleware/auth.js';
+import { hasPermission, hasRole } from '../../middleware/auth.js';
 import { recordAudit } from '../../utils/audit.js';
 import { Errors } from '../../utils/errors.js';
 import { asyncHandler, parseBody, parseIntId } from '../../utils/http.js';
 
 export const noticesRouter = Router();
-noticesRouter.use(authenticate, requireCsrf);
 
 noticesRouter.get(
   '/',

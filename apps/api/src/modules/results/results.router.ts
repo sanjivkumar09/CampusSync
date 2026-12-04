@@ -4,14 +4,13 @@ import { z } from 'zod';
 import { computeGrade, computeWeightedGpa, PERMISSIONS, ROLES } from '@campussync/shared';
 import { env } from '../../config/env.js';
 import { prisma } from '../../config/prisma.js';
-import { authenticate, hasPermission, hasRole, requireCsrf, requirePermission } from '../../middleware/auth.js';
+import { hasPermission, hasRole, requirePermission } from '../../middleware/auth.js';
 import { recordAudit } from '../../utils/audit.js';
 import { Errors } from '../../utils/errors.js';
 import { asyncHandler, parseBody, parseIntId } from '../../utils/http.js';
-import { buildPdfBuffer, drawInstitutionalHeader } from '../../utils/pdf.js';
+import { buildPdfBuffer, drawDemoFooter, drawInstitutionalHeader, drawMetadataBox } from '../../utils/pdf.js';
 
 export const resultsRouter = Router();
-resultsRouter.use(authenticate, requireCsrf);
 
 // List results (Students see ONLY their own PUBLISHED results; Staff see filtered DRAFT/VERIFIED/PUBLISHED)
 resultsRouter.get(
@@ -438,54 +437,91 @@ resultsRouter.get(
       items.map((r) => ({ credits: r.subject.credits, gradePoint: Number(r.gradePoint) })),
     );
 
+    const totalCredits = items.reduce((sum, r) => sum + r.subject.credits, 0);
+    const allPassed = items.every((r) => r.isPass);
+
     const pdf = await buildPdfBuffer((doc) => {
-      drawInstitutionalHeader(
+      let y = drawInstitutionalHeader(
         doc,
         instCfg?.value ?? 'CampusSync University',
         'STATEMENT OF MARKS & GRADE REPORT',
         env.DEMO_MODE,
       );
 
-      doc.font('Helvetica-Bold').fontSize(12).text(exam.title, 42, 120);
-      doc.font('Helvetica').fontSize(9.5).fillColor('#667085').text(`Academic Session: ${exam.academicSession.name}`);
+      doc.font('Helvetica-Bold').fontSize(12).fillColor('#142538').text(exam.title, 42, y);
+      y += 20;
 
-      doc.moveDown(0.8);
-      doc.fillColor('#182230').fontSize(10);
-      doc.text(`Student Name: ${student.user.fullName}`);
-      doc.text(`Enrollment No: ${student.enrollmentNumber}`);
-      doc.text(`Program: ${student.program.name}  |  Department: ${student.department.name}`);
+      y = drawMetadataBox(
+        doc,
+        y,
+        [
+          ['Student Name', student.user.fullName],
+          ['Enrollment No', student.enrollmentNumber],
+          ['Program', `${student.program.name} (${student.program.code})`],
+        ],
+        [
+          ['Session', exam.academicSession.code],
+          ['Department', student.department.code],
+          ['Document ID', `GR-${examSessionId}-${student.enrollmentNumber}`],
+        ],
+      );
 
-      doc.moveDown(1);
-      let y = doc.y;
-      doc.font('Helvetica-Bold').fontSize(9);
-      doc.text('Code', 42, y);
-      doc.text('Subject', 105, y);
-      doc.text('Cr', 305, y);
-      doc.text('Marks', 340, y);
-      doc.text('Grade', 415, y);
-      doc.text('GP', 465, y);
-      doc.text('Result', 505, y);
-      doc.moveTo(42, y + 13).lineTo(553, y + 13).stroke('#CBD5E1');
-      y += 18;
+      const drawHeader = (topY: number) => {
+        doc.rect(42, topY, 511, 20).fillAndStroke('#F1F5F9', '#CBD5E1');
+        doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#182230');
+        doc.text('CODE', 50, topY + 6, { width: 55 });
+        doc.text('SUBJECT', 108, topY + 6, { width: 190 });
+        doc.text('CR', 302, topY + 6, { width: 25, align: 'right' });
+        doc.text('MARKS', 336, topY + 6, { width: 68, align: 'right' });
+        doc.text('GRADE', 415, topY + 6, { width: 40, align: 'center' });
+        doc.text('GP', 462, topY + 6, { width: 32, align: 'right' });
+        doc.text('RESULT', 502, topY + 6, { width: 44, align: 'center' });
+        return topY + 20;
+      };
 
-      doc.font('Helvetica').fontSize(9);
-      for (const r of items) {
-        if (y > 730) {
+      y = drawHeader(y);
+
+      doc.font('Helvetica').fontSize(8.5);
+      items.forEach((r, idx) => {
+        if (y > 700) {
           doc.addPage();
-          y = 50;
+          y = drawHeader(48);
         }
-        doc.text(r.subject.code, 42, y, { width: 60 });
-        doc.text(r.subject.title, 105, y, { width: 195 });
-        doc.text(String(r.subject.credits), 305, y);
-        doc.text(`${Number(r.marksObtained)} / ${r.maxMarks}`, 340, y);
-        doc.text(r.gradeLetter, 415, y);
-        doc.text(Number(r.gradePoint).toFixed(1), 465, y);
-        doc.text(r.isPass ? 'PASS' : 'FAIL', 505, y);
+        if (idx % 2 === 1) {
+          doc.rect(42, y, 511, 22).fill('#F9FAFB');
+        }
+        doc.rect(42, y, 511, 22).stroke('#E1E5EB');
+        doc.fillColor('#182230');
+        doc.font('Helvetica-Bold').text(r.subject.code, 50, y + 7, { width: 55 });
+        doc.font('Helvetica').text(r.subject.title, 108, y + 7, { width: 190 });
+        doc.text(String(r.subject.credits), 302, y + 7, { width: 25, align: 'right' });
+        doc.text(`${Number(r.marksObtained)} / ${r.maxMarks}`, 336, y + 7, { width: 68, align: 'right' });
+        doc.font('Helvetica-Bold').text(r.gradeLetter, 415, y + 7, { width: 40, align: 'center' });
+        doc.font('Helvetica').text(Number(r.gradePoint).toFixed(1), 462, y + 7, { width: 32, align: 'right' });
+        doc.text(r.isPass ? 'PASS' : 'FAIL', 502, y + 7, { width: 44, align: 'center' });
         y += 22;
+      });
+
+      y += 16;
+      if (y > 680) {
+        doc.addPage();
+        y = 50;
       }
 
-      doc.moveDown(1.5);
-      doc.font('Helvetica-Bold').fontSize(11).text(`SGPA: ${sgpa !== null ? sgpa.toFixed(2) : 'N/A'}`, 42, y + 12);
+      doc.rect(42, y, 511, 38).fillAndStroke('#F8FAFC', '#CBD5E1');
+      doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#142538');
+      doc.text(`Total Credits: ${totalCredits}`, 54, y + 13);
+      doc.text(`SGPA: ${sgpa !== null ? sgpa.toFixed(2) : 'N/A'}`, 230, y + 13);
+      doc.text(`Standing: ${allPassed ? 'PASS' : 'REAPPEAR / FAIL'}`, 390, y + 13, { width: 150, align: 'right' });
+
+      y += 50;
+      doc
+        .font('Helvetica')
+        .fontSize(7.5)
+        .fillColor('#667085')
+        .text('Grading Scale (10-Point): O (90–100%, 10), A+ (80–89%, 9), A (70–79%, 8), B+ (60–69%, 7), B (50–59%, 6), C (45–49%, 5), P (40–44%, 4), F (<40%, 0).', 42, y);
+
+      drawDemoFooter(doc, env.DEMO_MODE);
     });
 
     res.setHeader('Content-Type', 'application/pdf');

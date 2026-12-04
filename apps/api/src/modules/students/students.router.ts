@@ -1,9 +1,15 @@
 import { AcademicStatus, DayOfWeek, Prisma } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
-import { isoDateSchema, PERMISSIONS, ROLES } from '@campussync/shared';
+import {
+  getKolkataDateString,
+  getKolkataWeekdayCode,
+  isoDateSchema,
+  PERMISSIONS,
+  ROLES,
+} from '@campussync/shared';
 import { prisma } from '../../config/prisma.js';
-import { authenticate, hasPermission, hasRole, requireCsrf, requirePermission } from '../../middleware/auth.js';
+import { hasPermission, hasRole, requirePermission } from '../../middleware/auth.js';
 import { recordAudit } from '../../utils/audit.js';
 import { Errors } from '../../utils/errors.js';
 import { asyncHandler, parseBody, parseIntId } from '../../utils/http.js';
@@ -11,17 +17,6 @@ import { paginatedResult, parsePagination } from '../../utils/pagination.js';
 import { hashPassword } from '../../utils/password.js';
 
 export const studentsRouter = Router();
-studentsRouter.use(authenticate, requireCsrf);
-
-const DAY_INDEX_TO_ENUM: Record<number, DayOfWeek | null> = {
-  0: null,
-  1: DayOfWeek.MON,
-  2: DayOfWeek.TUE,
-  3: DayOfWeek.WED,
-  4: DayOfWeek.THU,
-  5: DayOfWeek.FRI,
-  6: DayOfWeek.SAT,
-};
 
 // Student Portal: Overview
 studentsRouter.get(
@@ -80,7 +75,7 @@ studentsRouter.get(
     const overallAttendancePct =
       totalRecorded > 0 ? Number(((totalPresent / totalRecorded) * 100).toFixed(1)) : null;
 
-    const todayEnum = DAY_INDEX_TO_ENUM[new Date().getDay()];
+    const todayEnum = getKolkataWeekdayCode() as DayOfWeek | null;
     const todaysClasses = todayEnum
       ? await prisma.timetableEntry.findMany({
           where: { sectionId: student.sectionId, dayOfWeek: todayEnum, status: 'ACTIVE' },
@@ -97,7 +92,7 @@ studentsRouter.get(
         where: {
           status: 'PUBLISHED',
           subjectId: { in: enrollments.map((e) => e.subjectId) },
-          examDate: { gte: new Date(new Date().toISOString().slice(0, 10)) },
+          examDate: { gte: new Date(getKolkataDateString()) },
         },
         include: { subject: { select: { code: true, title: true } }, examSession: { select: { title: true } } },
         orderBy: { examDate: 'asc' },

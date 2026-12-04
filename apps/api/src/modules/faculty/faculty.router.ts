@@ -1,9 +1,9 @@
 import { DayOfWeek, FacultyStatus, Prisma } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
-import { PERMISSIONS, ROLES } from '@campussync/shared';
+import { getKolkataDateString, getKolkataWeekdayCode, PERMISSIONS, ROLES } from '@campussync/shared';
 import { prisma } from '../../config/prisma.js';
-import { authenticate, requireCsrf, requirePermission } from '../../middleware/auth.js';
+import { requirePermission } from '../../middleware/auth.js';
 import { recordAudit } from '../../utils/audit.js';
 import { Errors } from '../../utils/errors.js';
 import { asyncHandler, parseBody, parseIntId } from '../../utils/http.js';
@@ -11,17 +11,6 @@ import { paginatedResult, parsePagination } from '../../utils/pagination.js';
 import { hashPassword } from '../../utils/password.js';
 
 export const facultyRouter = Router();
-facultyRouter.use(authenticate, requireCsrf);
-
-const DAY_INDEX_TO_ENUM: Record<number, DayOfWeek | null> = {
-  0: null,
-  1: DayOfWeek.MON,
-  2: DayOfWeek.TUE,
-  3: DayOfWeek.WED,
-  4: DayOfWeek.THU,
-  5: DayOfWeek.FRI,
-  6: DayOfWeek.SAT,
-};
 
 facultyRouter.get(
   '/me/dashboard',
@@ -46,7 +35,7 @@ facultyRouter.get(
       },
     });
 
-    const todayEnum = DAY_INDEX_TO_ENUM[new Date().getDay()];
+    const todayEnum = getKolkataWeekdayCode() as DayOfWeek | null;
     const todaysSchedule = todayEnum
       ? await prisma.timetableEntry.findMany({
           where: { facultyId: faculty.id, dayOfWeek: todayEnum, status: 'ACTIVE' },
@@ -58,7 +47,7 @@ facultyRouter.get(
         })
       : [];
 
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getKolkataDateString();
     const recordedToday = await prisma.classSession.findMany({
       where: { facultyId: faculty.id, sessionDate: new Date(todayStr) },
       select: { subjectId: true, sectionId: true },

@@ -3,13 +3,13 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { isoDateSchema, PERMISSIONS, timeStringSchema } from '@campussync/shared';
 import { prisma } from '../../config/prisma.js';
-import { authenticate, requireCsrf, requirePermission } from '../../middleware/auth.js';
+import { requirePermission } from '../../middleware/auth.js';
 import { recordAudit } from '../../utils/audit.js';
 import { Errors } from '../../utils/errors.js';
 import { asyncHandler, parseBody, parseIntId } from '../../utils/http.js';
+import { withSerializableTransaction } from '../../utils/tx.js';
 
 export const academicRouter = Router();
-academicRouter.use(authenticate, requireCsrf);
 
 // Academic Sessions
 academicRouter.get(
@@ -572,7 +572,8 @@ academicRouter.post(
       throw Errors.badRequest('Class end time must be after start time.');
     }
 
-    const item = await prisma.$transaction(async (tx) => {
+    const item = await withSerializableTransaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM academic_sessions WHERE id = ${body.academicSessionId} FOR UPDATE`;
       const existingSameDay = await tx.timetableEntry.findMany({
         where: {
           academicSessionId: body.academicSessionId,

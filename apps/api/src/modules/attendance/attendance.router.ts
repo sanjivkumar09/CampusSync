@@ -1,15 +1,14 @@
 import { AttendanceStatus, ClassSessionStatus, Prisma } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
-import { isoDateSchema, PERMISSIONS, ROLES, timeStringSchema } from '@campussync/shared';
+import { getKolkataAgeDays, getKolkataDateString, isoDateSchema, PERMISSIONS, ROLES, timeStringSchema } from '@campussync/shared';
 import { prisma } from '../../config/prisma.js';
-import { authenticate, hasPermission, hasRole, requireCsrf } from '../../middleware/auth.js';
+import { hasPermission, hasRole } from '../../middleware/auth.js';
 import { recordAudit } from '../../utils/audit.js';
 import { Errors } from '../../utils/errors.js';
 import { asyncHandler, parseBody } from '../../utils/http.js';
 
 export const attendanceRouter = Router();
-attendanceRouter.use(authenticate, requireCsrf);
 
 // List conducted class sessions with counts (scoped by role)
 attendanceRouter.get(
@@ -103,7 +102,7 @@ attendanceRouter.post(
       throw Errors.badRequest('Class end time must be after start time.');
     }
 
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getKolkataDateString();
     if (body.sessionDate > todayStr) {
       throw Errors.badRequest('Cannot record attendance for a future date.');
     }
@@ -164,7 +163,7 @@ attendanceRouter.post(
         where: { key: 'attendance_correction_window_days' },
       });
       const maxDays = Number(windowCfg?.value ?? 7);
-      const ageDays = Math.floor((Date.now() - sessionDateObj.getTime()) / (1000 * 60 * 60 * 24));
+      const ageDays = getKolkataAgeDays(body.sessionDate);
       if (ageDays > maxDays) {
         throw Errors.forbidden(
           `Attendance corrections older than ${maxDays} days require Academic Administration approval.`,

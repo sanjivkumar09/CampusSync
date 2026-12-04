@@ -69,7 +69,11 @@ export function AdminSettingsPage() {
         <Panel title="Operational Policies" className="lg:col-span-5">
           <form onSubmit={handleSave} className="space-y-3.5">
             {data.configs.map((cfg) => (
-              <FieldWrapper key={cfg.key} label={cfg.key.replace(/_/g, ' ')} hint={cfg.description ?? undefined}>
+              <FieldWrapper
+                key={cfg.key}
+                label={cfg.key.replace(/_/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase())}
+                hint={cfg.description ?? undefined}
+              >
                 <input
                   className={inputClassName}
                   value={values[cfg.key] ?? ''}

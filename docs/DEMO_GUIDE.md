@@ -2,11 +2,17 @@
 
 ## 1. Pre-Demo Preparation
 
-Before starting the demonstration, restore a clean synthetic dataset (only in `DEMO_MODE=true`):
+Before starting the demonstration, restore a clean synthetic dataset (only in `DEMO_MODE=true` against a designated demonstration database):
 
 ```bash
-npm run db:demo:restore
+DEMO_RESTORE_CONFIRM=RESTORE_DEMO_DATABASE npm run db:demo:restore
 npm run dev
+```
+
+On PowerShell:
+
+```powershell
+$env:DEMO_RESTORE_CONFIRM='RESTORE_DEMO_DATABASE'; npm run db:demo:restore; npm run dev
 ```
 
 Open **http://localhost:5173** (or combined production demo mode on `:4000` with `SERVE_STATIC_WEB=true`).

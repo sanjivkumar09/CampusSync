@@ -2,12 +2,12 @@ import { Prisma } from '@prisma/client';
 import { Router } from 'express';
 import { PERMISSIONS } from '@campussync/shared';
 import { prisma } from '../../config/prisma.js';
-import { authenticate, requirePermission } from '../../middleware/auth.js';
+import { requirePermission } from '../../middleware/auth.js';
 import { asyncHandler } from '../../utils/http.js';
 import { paginatedResult, parsePagination } from '../../utils/pagination.js';
 
 export const auditRouter = Router();
-auditRouter.use(authenticate, requirePermission(PERMISSIONS.AUDIT_READ));
+auditRouter.use(requirePermission(PERMISSIONS.AUDIT_READ));
 
 auditRouter.get(
   '/',

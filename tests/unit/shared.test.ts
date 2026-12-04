@@ -3,6 +3,8 @@ import {
   changePasswordSchema,
   computeGrade,
   computeWeightedGpa,
+  getKolkataAgeDays,
+  getKolkataDateString,
   isoDateSchema,
   loginSchema,
   timeStringSchema,
@@ -66,5 +68,12 @@ describe('Shared domain validators and grading calculations', () => {
     expect(hashed.split(':')).toHaveLength(2);
     expect(verifyPassword('CampusDemo123!', hashed)).toBe(true);
     expect(verifyPassword('WrongPassword', hashed)).toBe(false);
+  });
+
+  it('computes Asia/Kolkata institutional calendar dates deterministically', () => {
+    // 2026-12-03 20:00 UTC is 2026-12-04 01:30 IST
+    const utcNight = new Date('2026-12-03T20:00:00.000Z');
+    expect(getKolkataDateString(utcNight)).toBe('2026-12-04');
+    expect(getKolkataAgeDays('2026-12-01', utcNight)).toBe(3);
   });
 });

@@ -48,7 +48,7 @@ export function FacultyClassesPage() {
         </Panel>
       ) : (
         <div className="grid gap-5 lg:grid-cols-12">
-          <div className="space-y-2 lg:col-span-4">
+          <div className="min-w-0 space-y-2 lg:col-span-4">
             {classes.map((c) => (
               <button
                 key={c.assignmentId}
@@ -70,7 +70,7 @@ export function FacultyClassesPage() {
             ))}
           </div>
 
-          <div className="lg:col-span-8">
+          <div className="min-w-0 lg:col-span-8">
             {activeClass && (
               <Panel
                 title={`${activeClass.subject.code} · ${activeClass.subject.title}`}

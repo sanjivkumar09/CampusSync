@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { getKolkataWeekdayCode } from '@campussync/shared';
 import { ErrorState, LoadingState, PageHeader, Panel } from '../../components/ui/States';
 import { apiFetch } from '../../services/api';
 
@@ -11,15 +12,6 @@ const DAYS = [
   { code: 'FRI', label: 'Friday' },
   { code: 'SAT', label: 'Saturday' },
 ];
-
-const JS_DAY_TO_CODE: Record<number, string> = {
-  1: 'MON',
-  2: 'TUE',
-  3: 'WED',
-  4: 'THU',
-  5: 'FRI',
-  6: 'SAT',
-};
 
 interface TimetableRow {
   id: number;
@@ -33,9 +25,9 @@ interface TimetableRow {
 }
 
 export function StudentTimetablePage({ mode = 'student' }: { mode?: 'student' | 'faculty' }) {
-  const todayCode = JS_DAY_TO_CODE[new Date().getDay()] ?? 'MON';
+  const todayCode = getKolkataWeekdayCode() ?? 'MON';
   const [view, setView] = useState<'week' | 'day'>('week');
-  const [selectedDay, setSelectedDay] = useState(todayCode);
+  const [selectedDay, setSelectedDay] = useState<string>(todayCode);
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['timetables', mode],
